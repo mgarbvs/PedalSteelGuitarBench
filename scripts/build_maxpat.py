@@ -516,6 +516,25 @@ def build(code=None, sound=None, width=DEVICE_W, engine_text="gen~", extra=None,
     banks = [("Play", [p[0] for p in play] + ["mode", "mpe_menu"]),
              ("Sound", [p[0] for p in sound] + ([] if extra_bank else extra_params)),
              ("Pedals", pedal_ids)] + ([(extra_bank, extra_params)] if extra_bank else [])
+    params = param_banks(banks)
+
+    # Push 3 screen (steel_push_view.js): the neck, pedal board and sample drawn under the
+    # encoders. Its arguments are the bank names, so it knows which page Push is showing.
+    names = [b["name"].replace(" ", "_") for _, b in sorted(params["parameterbanks"].items(), key=lambda kv: int(kv[0]))]
+    obj("push_view", "js steel_push_view.js " + " ".join(names), 1200, 20, ins=1, outs=4, w=260)
+    obj("push_live", "live.push", 1200, 120, outs=0, outtype=[])
+    obj("push_obs", "live.observer", 1260, 60, ins=2, outs=2)
+    obj("push_obj", "live.object", 1400, 60, ins=2, outs=1)
+    obj("pre_push_state", "prepend view_state", 1260, 90)
+    wire("push_view", "push_live", 0)
+    wire("push_view", "push_obs", 1, 1)
+    wire("push_view", "push_obs", 2)
+    wire("push_view", "push_obj", 1, 1)       # live.object needs the Push id too
+    wire("push_view", "push_obj", 3)
+    wire("push_obs", "pre_push_state")
+    wire("pre_push_state", "push_view")
+    wire("thisdev", "push_view")              # bang: Live API ready (not at loadbang)
+    wire("brain", "push_view", 1)             # same messages the neck gets
 
     patcher = {
         "fileversion": 1,
@@ -532,7 +551,7 @@ def build(code=None, sound=None, width=DEVICE_W, engine_text="gen~", extra=None,
         "description": description,
         "boxes": boxes,
         "lines": lines,
-        "parameters": param_banks(banks),
+        "parameters": params,
         "dependency_cache": [],
         "autosave": 0,
         # Max's project system needs this block (without it: "a project without a name is like a

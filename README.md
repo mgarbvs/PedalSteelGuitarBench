@@ -29,6 +29,10 @@ Click any string on the display to pick it.
 
 On Push the encoders page through **Play** (Bar, Slide, Strum, Bend In, Vibrato, Mode), **Sound**, and **Pedals**
 (each pedal and knee lever shows Off/On; turn one to latch it). SampleSteel adds a **Sample** page.
+The Push 3 screen is drawn in Live 13's own flat style (`m4l/steel_push_view.js`, after Ableton's Looplet):
+**Play** shows the whole neck, with ringing strings lit in the track colour and the bar turning white while you touch it;
+**Pedals** shows the pedal board, one pedal per encoder, with the notes it changes and what the ten strings sound now;
+**Sample** shows the waveform with the loop section lit; **Sound** keeps Push's own dials.
 
 Knobs: **Bar, Slide** (glide time), **Strum**, **Bend In** (how often chords are picked unpedaled then bent up: the steel "cry"),
 **Vibrato**, **Swell** (volume-pedal fade-in per note), **Sustain, Tone, Reverb, Volume**. Every control has Info View help.

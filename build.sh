@@ -8,6 +8,7 @@ NAM=../NAMMaxInstrument_CombinedOnly/scripts
 
 node tests/test_brain.js
 node tests/test_neck.js > /dev/null
+node tests/test_push_view.js
 python3 scripts/build_maxpat.py m4l/PedalSteel.maxpat
 python3 scripts/build_sampler.py m4l/SampleSteel.maxpat
 python3 scripts/build_input.py m4l/InputSteel.maxpat

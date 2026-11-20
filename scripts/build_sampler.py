@@ -156,6 +156,10 @@ def sample_card():
     bm.wire("smpbuf", "smpinfo", 1)          # file read done → report its sample rate
     bm.wire("smpinfo", "pre_smpsr", 0)
     bm.wire("pre_smpsr", "engine")
+    bm.add(id="msg_push_smp", maxclass="message", text="smpbuf ---smp", numinlets=2, numoutlets=1,
+           outlettype=[""], patching_rect=[1640, 710, 100, 22])
+    bm.wire("smpbuf", "msg_push_smp", 1)      # file read done → Push waveform
+    bm.wire("msg_push_smp", "push_view")
 
     bm.add(id="loop", maxclass="live.text", varname="loop", numinlets=1, numoutlets=2, outlettype=["", ""],
            parameter_enable=1, mode=1, text="Loop", texton="Loop", annotation_name="Loop",

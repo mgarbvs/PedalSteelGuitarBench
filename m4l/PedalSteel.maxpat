@@ -2650,6 +2650,98 @@
 						22
 					]
 				}
+			},
+			{
+				"box": {
+					"id": "push_view",
+					"maxclass": "newobj",
+					"text": "js steel_push_view.js Play Sound Pedals",
+					"numinlets": 1,
+					"numoutlets": 4,
+					"outlettype": [
+						"",
+						"",
+						"",
+						""
+					],
+					"patching_rect": [
+						1200,
+						20,
+						260,
+						22
+					]
+				}
+			},
+			{
+				"box": {
+					"id": "push_live",
+					"maxclass": "newobj",
+					"text": "live.push",
+					"numinlets": 1,
+					"numoutlets": 0,
+					"outlettype": [],
+					"patching_rect": [
+						1200,
+						120,
+						63,
+						22
+					]
+				}
+			},
+			{
+				"box": {
+					"id": "push_obs",
+					"maxclass": "newobj",
+					"text": "live.observer",
+					"numinlets": 2,
+					"numoutlets": 2,
+					"outlettype": [
+						"",
+						""
+					],
+					"patching_rect": [
+						1260,
+						60,
+						91,
+						22
+					]
+				}
+			},
+			{
+				"box": {
+					"id": "push_obj",
+					"maxclass": "newobj",
+					"text": "live.object",
+					"numinlets": 2,
+					"numoutlets": 1,
+					"outlettype": [
+						""
+					],
+					"patching_rect": [
+						1400,
+						60,
+						77,
+						22
+					]
+				}
+			},
+			{
+				"box": {
+					"id": "pre_push_state",
+					"maxclass": "newobj",
+					"text": "prepend view_state",
+					"numinlets": 1,
+					"numoutlets": 1,
+					"outlettype": [
+						""
+					],
+					"patching_rect": [
+						1260,
+						90,
+						126,
+						22
+					]
+				}
 			}
 		],
 		"lines": [
@@ -3909,6 +4001,114 @@
 					],
 					"destination": [
 						"volume",
+						0
+					]
+				}
+			},
+			{
+				"patchline": {
+					"source": [
+						"push_view",
+						0
+					],
+					"destination": [
+						"push_live",
+						0
+					]
+				}
+			},
+			{
+				"patchline": {
+					"source": [
+						"push_view",
+						1
+					],
+					"destination": [
+						"push_obs",
+						1
+					]
+				}
+			},
+			{
+				"patchline": {
+					"source": [
+						"push_view",
+						2
+					],
+					"destination": [
+						"push_obs",
+						0
+					]
+				}
+			},
+			{
+				"patchline": {
+					"source": [
+						"push_view",
+						1
+					],
+					"destination": [
+						"push_obj",
+						1
+					]
+				}
+			},
+			{
+				"patchline": {
+					"source": [
+						"push_view",
+						3
+					],
+					"destination": [
+						"push_obj",
+						0
+					]
+				}
+			},
+			{
+				"patchline": {
+					"source": [
+						"push_obs",
+						0
+					],
+					"destination": [
+						"pre_push_state",
+						0
+					]
+				}
+			},
+			{
+				"patchline": {
+					"source": [
+						"pre_push_state",
+						0
+					],
+					"destination": [
+						"push_view",
+						0
+					]
+				}
+			},
+			{
+				"patchline": {
+					"source": [
+						"thisdev",
+						0
+					],
+					"destination": [
+						"push_view",
+						0
+					]
+				}
+			},
+			{
+				"patchline": {
+					"source": [
+						"brain",
+						1
+					],
+					"destination": [
+						"push_view",
 						0
 					]
 				}
