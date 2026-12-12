@@ -72,8 +72,8 @@ if (burst{i} > 0) {{
 }}
 exlp{i} = exlp{i} + pickc * vel{i} * (pkx - exlp{i});
 x = exlp{i};
-y = dl{i}.read(look, interp="cubic");
-yd = dl{i}.read(look + {pud} * sr, interp="cubic");
+y = dl{i}.read(look + 1, interp="cubic");                 // + 1: gen~'s cubic read is one sample short (measured in Max)
+yd = dl{i}.read(look + 1 + {pud} * sr, interp="cubic");
 lp{i} = (1 - bb) * y + bb * lp{i};
 dl{i}.write(clamp((lp{i} + (blk{i} > 0 ? 0 : coup{i} * 0.008)) * exp(-6.9078 * per / ((blk{i} > 0 ? 150 : sustain) * sr / 1000)) + x, -4, 4));
 env{i} = swelling ? min(1, env{i} + swinc) : 1;

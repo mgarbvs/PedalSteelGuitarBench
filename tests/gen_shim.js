@@ -17,7 +17,8 @@ function cubic(y0, y1, y2, y3, fr) { // Catmull-Rom
 
 function Delay(n) { this.buf = new Float64Array(n); this.i = 0; }
 Delay.prototype.write = function (x) { this.buf[this.i] = x; this.i = (this.i + 1) % this.buf.length; };
-Delay.prototype.read = function (t) { // t samples ago, t=1 = last write
+Delay.prototype.read = function (t, interp) { // t samples ago, t=1 = last write
+    if (interp === "cubic") t -= 1; // real gen~'s cubic read is one sample shorter than its linear one (measured in Max)
     var n = this.buf.length, pos = this.i - t, i1 = Math.floor(pos), b = this.buf;
     function at(k) { return b[((i1 + k) % n + n) % n]; }
     return cubic(at(-1), at(0), at(1), at(2), pos - i1);
