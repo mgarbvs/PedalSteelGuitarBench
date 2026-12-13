@@ -1,0 +1,53 @@
+{
+ "note": "Cambridge-MT pedal steel stems, education/analysis use only: never copy audio or MIDI derived from them into the repo. file is under cambridge-mt/ (transcribe_phrase.py finds it by base name); start/end are seconds; kind is a guess from note density, not a label.",
+ "excerpts": [
+  {
+   "id": "fb_chords",
+   "song": "FleshAndBone",
+   "file": "wesley-morgan-flesh-and-bone/full/FleshAndBone_Full_PedalSteel.wav",
+   "start": 165.1,
+   "end": 177.1,
+   "kind": "dense picked chords"
+  },
+  {
+   "id": "fb_bends",
+   "song": "FleshAndBone",
+   "file": "wesley-morgan-flesh-and-bone/full/FleshAndBone_Full_PedalSteel.wav",
+   "start": 75.7,
+   "end": 87.7,
+   "kind": "chords with pedal bends"
+  },
+  {
+   "id": "ej_bends",
+   "song": "ElizaJane",
+   "file": "james-may-eliza-jane/full/ElizaJane_Full_PedalSteel.wav",
+   "start": 144.5,
+   "end": 156.5,
+   "kind": "sparse notes, bends and slides"
+  },
+  {
+   "id": "ej_swells",
+   "song": "ElizaJane",
+   "file": "james-may-eliza-jane/full/ElizaJane_Full_PedalSteel.wav",
+   "start": 273.1,
+   "end": 285.1,
+   "kind": "volume-pedal swells"
+  },
+  {
+   "id": "bt_line",
+   "song": "BackroomInTulsa",
+   "file": "wesley-morgan-backroom-in-tulsa/full/BackroomInTulsa_Full_PedalSteel.wav",
+   "start": 141,
+   "end": 153,
+   "kind": "single-note line"
+  },
+  {
+   "id": "bt_slides",
+   "song": "BackroomInTulsa",
+   "file": "wesley-morgan-backroom-in-tulsa/full/BackroomInTulsa_Full_PedalSteel.wav",
+   "start": 60,
+   "end": 72,
+   "kind": "line with bar slides"
+  }
+ ]
+}
