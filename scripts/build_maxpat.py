@@ -51,6 +51,9 @@ RIDE_TARGET = 0.25                     # volume-pedal riding: level the player s
 RIDE_DEPTH = 0.5                       # how much of the level difference the player corrects (1 = full compressor, in dB terms)
 RIDE_MAX_DB = 8                        # make-up gain cap as the notes die
 RIDE_RELEASE_S = 1.5                   # the player backs off at once on a pick (before it sounds), pushes forward slowly
+# Amp and speaker voicing (after the pickup): the DI-fitted strings through a steel amp's mid-scooped tone stack and a speaker
+# that rolls off the top, fitted to real recorded steel with scripts/phrase.sh (1/3-octave spectrum, engine - real). (kind, Hz, Q, dB)
+AMP_EQ = [("peak", 280, 1.4, 6), ("peak", 1000, 1.0, -11), ("lp", 5000, 0.707, 0)]
 DEVICE_W = 740
 
 # Bar vibrato: 3.9 Hz sine, up to +-0.3 semitone, restarts at zero on each pick and fades in over 0.7 s (median of 152 real
@@ -215,6 +218,7 @@ def gen_code():
             f"History live{i}(0);", f"History hold{i}(0);",
             f"History az{i}a(0);", f"History az{i}b(0);", f"History az2{i}a(0);", f"History az2{i}b(0);",
         ] + expr_decl(i)
+    decl.append("Param amp(1);")        # amp/speaker voicing on (tests turn it off to measure the pickup)
     decl.append("History symsum(0);")   # sympathetic-resonance bus: raw sum of last sample's string outputs
     for ch in "lr":   # pickup coil resonance (biquad low-pass): past two inputs and outputs per channel
         decl += [f"History pux{ch}1(0);", f"History pux{ch}2(0);", f"History puy{ch}1(0);", f"History puy{ch}2(0);"]
@@ -262,6 +266,16 @@ def gen_code():
             f"puy{ch}0 = (pub0 * pux{ch}0 + pub1 * pux{ch}1 + pub0 * pux{ch}2 - pua1 * puy{ch}1 - pua2 * puy{ch}2) / pua0;",
             f"pux{ch}2 = pux{ch}1; pux{ch}1 = pux{ch}0; puy{ch}2 = puy{ch}1; puy{ch}1 = puy{ch}0; {X} = puy{ch}0;",
         ]
+    for j, (kind, hz, q, db) in enumerate(AMP_EQ):   # RBJ biquads, both channels
+        decl += [f"History aq{j}{ch}{k}(0);" for ch in "lr" for k in ("x1", "x2", "y1", "y2")]
+        body += [f"aqw = twopi * {hz} / sr; aqa = sin(aqw) / (2 * {q}); aqc = cos(aqw); aqg = pow(10, {db} / 40);"]
+        body += ["aqb0 = aqg * aqa + 1; aqb1 = -2 * aqc; aqb2 = 1 - aqg * aqa; aqa0 = 1 + aqa / aqg; aqa1 = -2 * aqc; aqa2 = 1 - aqa / aqg;"
+                 if kind == "peak" else
+                 "aqb0 = (1 - aqc) / 2; aqb1 = 1 - aqc; aqb2 = aqb0; aqa0 = 1 + aqa; aqa1 = -2 * aqc; aqa2 = 1 - aqa;"]
+        for ch in "lr":
+            X, h = ch.upper(), f"aq{j}{ch}"
+            body += [f"aqy = (aqb0 * {X} + aqb1 * {h}x1 + aqb2 * {h}x2 - aqa1 * {h}y1 - aqa2 * {h}y2) / aqa0;",
+                     f"{h}x2 = {h}x1; {h}x1 = {X}; {h}y2 = {h}y1; {h}y1 = aqy; {X} = {X} + amp * (aqy - {X});"]   # amp 0: DI (tests)
     body += out_body
     return "\n".join(decl) + "\n" + "\n".join(body) + "\n"
 

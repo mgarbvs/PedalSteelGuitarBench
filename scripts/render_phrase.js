@@ -37,6 +37,21 @@ ph.notes.slice().sort(function (a, b) { return a.on - b.on; }).forEach(function 
     if (n.on - first > CHORD_MS / 1000 || n.on < first) first = n.on;
     ev.push([Math.round(first * G.SR), 0, n.midi, n.vel], [Math.round(Math.max(first + 0.05, n.off + HOLD_MS / 1000) * G.SR), 1, n.midi, 0]);
 });
+// A player lets a chord ring while re-picking its strings, bends or slides into neighbouring notes, and blocks before a new
+// grip or a new line note: the sustain pedal is held, and lifted for BLOCK_MS before a cluster that brings a pitch not
+// ringing and not within 2 semitones of one (a single note), or any new pitch (2+ notes), unless a block was < ROLL_MS ago (a rolled chord).
+var BLOCK_MS = 70, ROLL_MS = 300, ringing = [], cl = [], lastBlock = -1e9;
+ev.forEach(function (x) { if (!x[1] && (!cl.length || x[0] !== cl[cl.length - 1].t)) cl.push({ t: x[0], ns: [] }); if (!x[1]) cl[cl.length - 1].ns.push(x[2]); });
+cl.forEach(function (c, i) {
+    var near = function (n, d) { return ringing.some(function (r) { return Math.abs(r - n) <= d; }); };
+    var fresh = c.ns.filter(function (n) { return !near(n, c.ns.length >= 2 ? 0 : 2); });
+    if (i && fresh.length && c.t - lastBlock > ROLL_MS * G.SR / 1000) {
+        ringing = []; lastBlock = c.t;
+        ev.push([c.t - Math.round(BLOCK_MS * G.SR / 1000), 2, 0, 0], [c.t - 1, 3, 0, 0]);
+    }
+    ringing = ringing.concat(c.ns);
+});
+B.cc(64, 127);
 ev.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });   // at the same instant: notes on, then off
 
 var total = Math.round(ph.dur * G.SR), L = new Float32Array(total), R = new Float32Array(total);
@@ -51,7 +66,7 @@ for (;;) {
     tasks.forEach(function (k) { if (!due || k.due < due.due) due = k; });
     var t = ev.length ? ev[0][0] : Infinity;
     if (due && due.due <= t) { runTo(due.due); due.run(); }
-    else if (ev.length && t < total) { runTo(t); var x = ev.shift(); if (x[1]) B.noteoff(x[2]); else B.note(x[2], x[3]); }
+    else if (ev.length && t < total) { runTo(t); var x = ev.shift(); if (x[1] === 2) B.cc(64, 0); else if (x[1] === 3) B.cc(64, 127); else if (x[1]) B.noteoff(x[2]); else B.note(x[2], x[3]); }
     else break;
 }
 runTo(total);

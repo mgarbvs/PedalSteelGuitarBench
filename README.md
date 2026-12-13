@@ -101,6 +101,8 @@ behaves like strings that can be re-tuned while they ring.
   before the pickup, so the strings still couple at the bridge.
 - **Long sustain, fast damping.** A per-pass gain makes each string ring down 60 dB over the Sustain time
   (up to 30 s, steel strings barely die); a released string decays in 150 ms and darkens, like a palm block.
+- **Amp and speaker voicing.** After the pickup, a steel amp's mid-scooped tone stack and a speaker that rolls off above
+  ~5 kHz (three biquads, `AMP_EQ`), fitted to recorded steel with the phrase test: the DI strings were 7-10 dB hot at 0.8-1.6 kHz.
 - **String stiffness.** Two allpass filters in each string's loop sharpen the upper partials the way a stiff steel string does
   (B measured on the real notes: the thick plain G# string 6 rings its 8th partial about 11 cents sharp), with the fundamental kept in tune.
 - **Slight detune.** Each string is ±0.5–1.5 cents off, so chords shimmer instead of beating perfectly

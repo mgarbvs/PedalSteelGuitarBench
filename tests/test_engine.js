@@ -142,7 +142,7 @@ assert(dark.bright < flat.bright && flat.bright < bright.bright, "slide tilts br
 // Pickup comb: string 4 (open 64) has its first notch at 14 * 329.63 Hz = 4615 Hz, the 7th harmonic of note 76.
 function harm(x, hz) { // Hann-windowed, so the fundamental does not leak into the notch
     var re = 0, im = 0; for (var j = 0; j < x.length; j++) { var w = x[j] * (0.5 - 0.5 * Math.cos(2 * Math.PI * j / x.length)); re += w * Math.cos(2 * Math.PI * hz * j / SR); im += w * Math.sin(2 * Math.PI * hz * j / SR); } return Math.sqrt(re * re + im * im) / x.length; }
-var pe = new Engine();
+var pe = new Engine(); pe.set("amp", 0);   // DI: the amp voicing would tilt the harmonics
 pluck(pe, 3, 76); pe.set("reverb", 0); pe.set("vib", 0);
 var pk = pe.run(0.6)[0].subarray(SR * 0.1), pf = 440 * Math.pow(2, (76 - 1.5 / 100 - 69) / 12);
 var h6 = harm(pk, 6 * pf), h7 = harm(pk, 7 * pf), h8 = harm(pk, 8 * pf);
@@ -152,7 +152,7 @@ assert(h7 < 0.25 * (h6 + h8) / 2, "pickup comb notch at 7th harmonic");
 
 // Pick position: string 4 is plucked 0.2 of the way from the bridge, so its 5th harmonic dips. The second
 // plane, picked elsewhere, fills the node to a shallow dip, as in the real open-string notes (-1 to -11 dB).
-var ppe = new Engine();
+var ppe = new Engine(); ppe.set("amp", 0);
 pluck(ppe, 3, 64); ppe.set("reverb", 0); ppe.set("vib", 0);
 var ppk = ppe.run(0.3)[0].subarray(SR * 0.02), ppf = 440 * Math.pow(2, (64 - 1.5 / 100 - 69) / 12);
 var ph4 = harm(ppk, 4 * ppf), ph5 = harm(ppk, 5 * ppf), ph6 = harm(ppk, 6 * ppf);
@@ -161,7 +161,7 @@ console.log("pick position: 5th harmonic " + pickDb.toFixed(1) + " dB vs 4th/6th
 assert(pickDb < -3 && pickDb > -12, "shallow pick position dip at 5th harmonic");
 
 // Decay: real steel's A4 4th partial falls ~10.5 dB/s (dry Wavelore notes); the old loop filter took 69.
-var dce = new Engine();
+var dce = new Engine(); dce.set("amp", 0);
 pluck(dce, 3, 69); dce.set("reverb", 0); dce.set("vib", 0);
 var dcx = dce.run(5)[0], dcf = 4 * 440 * Math.pow(2, -1.5 / 1200);   // over 4 s: the two planes beat, a short span can sit on a swell
 var dcRate = 20 * Math.log10(harm(dcx.subarray(SR * 4.5, SR * 5), dcf) / harm(dcx.subarray(SR * 0.5, SR), dcf)) / 4;
