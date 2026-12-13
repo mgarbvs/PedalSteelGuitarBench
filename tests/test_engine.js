@@ -34,6 +34,14 @@ e.set("g3", 100); e.set("p3", 66);
 var bent = e.run(0.5)[0].subarray(SR * 0.2);
 assert(Math.abs(pitchOf(bent) - (66 + DETUNE[3] / 100)) < 0.04, "bend lands on F#");
 
+// Glide shape: a smooth S (half linear, half raised cosine), not a ramp with corners.
+var ge = new Engine();
+ge.set("g3", 100); ge.set("p3", 66);
+ge.run(0.01); var at10 = (ge.st.cur3 - 64) / 2;
+ge.run(0.04); var at50 = (ge.st.cur3 - 64) / 2;
+console.log("glide progress at 10 % / 50 % of the move: " + at10.toFixed(3) + " / " + at50.toFixed(3));
+assert(at10 > 0.03 && at10 < 0.09 && Math.abs(at50 - 0.5) < 0.02, "glide follows the measured S-curve");
+
 // 3. Stability: all ten strings, longest sustain, brightest tone, full reverb.
 e = new Engine();
 e.set("sustain", 20000); e.set("tone", 100); e.set("reverb", 100); e.set("vib", 1);

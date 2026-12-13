@@ -44,8 +44,9 @@ def expr_decl(i):
 
 STRING = """
 // string {i}
-if (p{i} != last{i}) {{ n = max(1, g{i} * sr / 1000); slope{i} = (p{i} - cur{i}) / n; left{i} = n; last{i} = p{i}; }}
-if (left{i} > 0) {{ cur{i} = cur{i} + slope{i}; left{i} = left{i} - 1; if (left{i} <= 0) {{ cur{i} = last{i}; }} }}
+if (p{i} != last{i}) {{ n = max(1, g{i} * sr / 1000); st{i} = cur{i}; tot{i} = n; left{i} = n; last{i} = p{i}; }}
+// pedal/bar glide: half linear, half raised cosine, so the rod starts and stops smoothly (recordings can't resolve the shape)
+if (left{i} > 0) {{ left{i} = left{i} - 1; cur{i} = st{i} + (last{i} - st{i}) * (0.5 * (1 - left{i} / tot{i}) + 0.25 * (1 - cos(pi * (1 - left{i} / tot{i})))); }}
 // sympathetic resonance: the AVERAGE of every OTHER string's previous sample (never itself, so a
 // lone ringing string can't detune/feed itself), lowpassed then DC-blocked. DC-blocking is essential:
 // without it a steady/near-DC component would recirculate through a near-lossless string forever
@@ -133,7 +134,7 @@ SPRING_AP_G = 0.6                          # allpass coefficient (dispersion amo
 def gen_code():
     import math
     decl = [
-        "Param vib(0.25);", "Param sustain(12000);", "Param tone(60);", "Param swell(0);",
+        "Param vib(0.9);", "Param sustain(12000);", "Param tone(60);", "Param swell(0);",
         "Param blockall(0);", "History lastba(0);", "History vibph(0);", "History vibenv(0);",
     ]
     for i, o in enumerate(OPEN):
@@ -141,7 +142,7 @@ def gen_code():
             f"Param p{i}({o});", f"Param g{i}(0);", f"Param k{i}(0);", f"Param v{i}(0.8);",
             f"Param w{i}(0);", f"Param d{i}(1);",
             f"Delay dl{i}(8192);",
-            f"History cur{i}({o});", f"History last{i}({o});", f"History slope{i}(0);", f"History left{i}(0);",
+            f"History cur{i}({o});", f"History last{i}({o});", f"History st{i}({o});", f"History tot{i}(1);", f"History left{i}(0);",
             f"History lastk{i}(0);", f"History wait{i}(-1);", f"History burst{i}(0);", f"History pol{i}(1);", f"History vel{i}(0);",
             f"History env{i}(1);", f"History lp{i}(0);", f"History exlp{i}(0);", f"History lastd{i}(1);", f"History blk{i}(0);",
             f"History lasts{i}(0);", f"History symlp{i}(0);", f"History symhp{i}(0);", f"History sh{i}(0);",
@@ -157,7 +158,7 @@ def gen_code():
         "n = 0; f = 0; per = 0; omega = 0; bb = 0; look = 0; x = 0; y = 0; yd = 0; s = 0; sy = 0; plucked = 0; L = 0; R = 0; pkr = 0; pkn = 0; pkx = 0;"
         " symacc = 0; othersum = 0; tb = 0; b = 0; shg = 0; sha = 0; dr = 0; di = 0; dd = 0; hr = 0; hi = 0; u = 0;",
         "blkall = blockall != lastba; lastba = blockall;",   # palm block: the brain bumps it when the last key lifts
-        "vibph = wrap(vibph + 5.5 / sr, 0, 1);",
+        "vibph = wrap(vibph + 3.9 / sr, 0, 1);",          # median of 152 vibratos in real steel recordings (default depth matched too)
         "vibenv = min(1, vibenv + 1 / (0.7 * sr));",
         "vibamt = sin(vibph * twopi) * vib * 0.3 * vibenv;",   # bar vibrato, up to ±0.3 semitone
         "tb = exp2((60 - tone) / 15);",                         # loop filter scale: Tone 60 = the fit, higher = brighter
@@ -486,7 +487,7 @@ def build(code=None, sound=None, width=DEVICE_W, engine_text="gen~", extra=None,
         ("bendin", "Bend In", "BendIn", 0, 100, 40, 5, "bendin",
          "How often chords are picked unpedaled and then bent up into place — the classic "
          "pedal steel cry. Higher also makes the player reach for pedals more.", 1.0),
-        ("vibrato", "Vibrato", "Vib", 0, 100, 25, 5, "vibrato",
+        ("vibrato", "Vibrato", "Vib", 0, 100, 90, 5, "vibrato",
          "Bar vibrato that fades in on held notes. The mod wheel adds more.", 1.0),
     ]
     for i, (bid, ln, sn, lo, hi, init, us, msg, info, ex) in enumerate(play):

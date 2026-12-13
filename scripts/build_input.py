@@ -24,8 +24,9 @@ VOICE_GAIN = 0.7    # a full-scale input per voice; ten of them still sit under 
 # whole-period count that steps as the pitch moves would jump the taps and click).
 VOICE = """
 // voice {i}
-if (p{i} != last{i}) {{ n = max(1, g{i} * sr / 1000); slope{i} = (p{i} - cur{i}) / n; left{i} = n; last{i} = p{i}; }}
-if (left{i} > 0) {{ cur{i} = cur{i} + slope{i}; left{i} = left{i} - 1; if (left{i} <= 0) {{ cur{i} = last{i}; }} }}
+if (p{i} != last{i}) {{ n = max(1, g{i} * sr / 1000); st{i} = cur{i}; tot{i} = n; left{i} = n; last{i} = p{i}; }}
+// pedal/bar glide: half linear, half raised cosine, so the rod starts and stops smoothly (recordings can't resolve the shape)
+if (left{i} > 0) {{ left{i} = left{i} - 1; cur{i} = st{i} + (last{i} - st{i}) * (0.5 * (1 - left{i} / tot{i}) + 0.25 * (1 - cos(pi * (1 - left{i} / tot{i})))); }}
 if (k{i} != lastk{i}) {{ lastk{i} = k{i}; wait{i} = w{i} * sr / 1000; }}
 if (wait{i} >= 0) {{
     wait{i} = wait{i} - 1;
@@ -50,7 +51,7 @@ R = R + s * {gr};
 
 def gen_code():
     decl = [
-        "Param vib(0.25);", "Param sustain(30000);", "Param tone(100);", "Param swell(0);",
+        "Param vib(0.9);", "Param sustain(30000);", "Param tone(100);", "Param swell(0);",
         "Param blockall(0);",   # the brain's palm block; voices already fade on release
         "Param inhz(220);",     # fzero~'s pitch of the input
         "Param dry(0);",
@@ -61,7 +62,7 @@ def gen_code():
         decl += [
             f"Param p{i}({o});", f"Param g{i}(0);", f"Param k{i}(0);", f"Param v{i}(0.8);",
             f"Param w{i}(0);", f"Param d{i}(1);",
-            f"History cur{i}({o});", f"History last{i}({o});", f"History slope{i}(0);", f"History left{i}(0);",
+            f"History cur{i}({o});", f"History last{i}({o});", f"History st{i}({o});", f"History tot{i}(1);", f"History left{i}(0);",
             f"History lastk{i}(0);", f"History wait{i}(-1);", f"History env{i}(1);",
             f"History amp{i}(0);", f"History ph{i}(0);",
         ] + bm.expr_decl(i)
@@ -75,7 +76,7 @@ def gen_code():
         "hzsm = hzsm + 0.002 * (clamp(inhz, 30, 2000) - hzsm);",   # ~10 ms smoothing of the tracker's steps
         "per = sr / hzsm;",
         "win = 2 * per;",                                          # taps one input period apart
-        "vibph = wrap(vibph + 5.5 / sr, 0, 1);",
+        "vibph = wrap(vibph + 3.9 / sr, 0, 1);",          # median of 152 vibratos in real steel recordings
         "vibenv = min(1, vibenv + 1 / (0.7 * sr));",
         "vibamt = sin(vibph * twopi) * vib * 0.3 * vibenv;",   # bar vibrato, up to ±0.3 semitone
         "swelling = swell > 1;",

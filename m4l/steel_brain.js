@@ -73,7 +73,7 @@ function reset() {
     S = {
         mode: 0, bar: 0, barDial: 0, bendFrets: 0,
         auto: 0, manual: 0, keyPedals: 0, used: 0, // used: latched pedals the current chord needs
-        slide: 180, ringMs: 12000, blocks: 0, strum: 12, bendIn: 0.4, vibKnob: 0.25, modwheel: 0, sustain: false,
+        slide: 180, ringMs: 12000, blocks: 0, strum: 12, bendIn: 0.4, vibKnob: 0.9, modwheel: 0, sustain: false,
         keys: {},        // held key → folded note (chords mode) / string (strings mode)
         pending: [],     // [{n, v, tap, ch}] notes waiting for the chord window
         mpe: true,       // MPE switch: off = every channel plays like channel 1
@@ -97,7 +97,7 @@ var bendTask = typeof Task !== "undefined" ? new Task(applyBend, this) : null;
 // ── Output helpers ─────────────────────────────────────────────────────────
 
 function mask() { return S.auto | S.manual | S.keyPedals; }
-function pedalTime() { return Math.max(60, Math.min(400, S.slide * 0.6)); }
+function pedalTime() { return Math.max(30, Math.min(400, S.slide * 0.28)); } // 50 ms at the default, matched to pitch-tracked real pedal moves
 
 function target(s) {
     var m = mask(), off = offs(m)[s];
