@@ -33,6 +33,16 @@ POL2_MIX = 0.5                         # its amplitude relative to the first (bo
 POL2_PICK = 1.35                       # the second plane's pick point relative to the first: it fills the first's
                                        # pick-position nulls and scatters the beat phases, as in the real notes
 POL2_SPREAD = [1, -0.8, 1.2, -1, 0.9, -1.1, 1, -0.9, 1.1, -1.2]
+# String stiffness: partial n sits at n f0 sqrt(1 + B n^2). B follows B_OPEN * (f / f_open)^B_EXP as the bar/pedals shorten the string.
+# B_OPEN is measured from real notes for strings 4, 5, 6, 8 (E4, B3, G#3, E3 open); strings 1-3 are scaled from string 4 by gauge
+# (.013/.015/.017") and 7, 9, 10 from string 8 by B f^2 = const: estimates. B_EXP: the real notes, read with one partial-fit estimator for
+# real and engine alike, grow with the bar slower than the f^2 of an ideal clamped string: ~1.3 on plain strings, ~1 on the wound one.
+B_OPEN = [2.1e-5, 3.9e-5, 2.8e-5, 3.2e-5, 6.5e-5, 19.8e-5, 4.0e-5, 5.1e-5, 6.4e-5, 9.1e-5]
+B_EXP = [1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1, 1, 1, 1]
+# Two first-order allpasses (a + z^-1) / (1 + a z^-1) per loop. Their DC delay tk = (1 + (DISP_Q0 + DISP_Q1 f/sr) * B (sr/f)^3)^(1/3),
+# a = (1 - tk) / (1 + tk): fitted on mbox so partials 1-8 land within 3 cents for f 110-1100 Hz, B 1e-5..6e-4, sr 44.1/48 k.
+DISP_Q0 = 0.1
+DISP_Q1 = 1.6
 # Human switch (Param human; every one of these does nothing at 0): tune by ear
 REPICK_S, REPICK_DB = 0.008, -20       # re-picking a ringing string: the pick touches it first, so it is damped this much over this long
 VIB_DRIFT, VIB_DEPTH_DRIFT = 0.1, 0.2  # vibrato rate and depth wander about +-10 % / +-20 % (slow lowpassed noise)
@@ -97,7 +107,11 @@ bb = blk{i} > 0 ? bd : b;
 shg = dbtoa(-{sdb} * pow(f / 440, {sp}) / f); sha = exp(-{sc} * omega);    // shelf gain above the corner, corner pole
 dr = 1 - sha * cos(omega); di = sha * sin(omega); dd = dr * dr + di * di;
 hr = shg + (1 - shg) * (1 - sha) * dr / dd; hi = -(1 - shg) * (1 - sha) * di / dd;   // shelf response at f, for tuning
-look = clamp(per - atan2(bb * sin(omega), 1 - bb * cos(omega)) / omega + atan2(hi, hr) / omega, 2, 8190);
+ib = {bk} * sr * sr * sr * pow(f, {be});                     // stiffness allpass coefficient for this pitch
+tk = pow(1 + ({q0} + {q1} * f / sr) * ib, 1 / 3);
+ak = (1 - tk) / (1 + tk);
+look = clamp(per - atan2(bb * sin(omega), 1 - bb * cos(omega)) / omega + atan2(hi, hr) / omega
+    - 2 * (atan2(sin(omega), ak + cos(omega)) + atan2(-ak * sin(omega), 1 + ak * cos(omega))) / omega, 2, 8190);
 if (k{i} != lastk{i}) {{ lastk{i} = k{i}; wait{i} = w{i} * sr / 1000; }}
 go = 0;
 if (wait{i} >= 0) {{
@@ -129,13 +143,18 @@ yd2 = dl2{i}.read(look2 + 1 + {pud} * sr, interp="cubic");
 lp{i} = (1 - bb) * y + bb * lp{i};
 sh{i} = (1 - sha) * lp{i} + sha * sh{i};
 u = shg * lp{i} + (1 - shg) * sh{i};
+yl = ak * u + az{i}a; az{i}a = u - ak * yl;              // stiffness: the allpass pair sharpens the upper partials
+u = ak * yl + az{i}b; az{i}b = yl - ak * u;
 // a palm damp falls 60 dB in 150 ms at 300 Hz, slower on low strings, at most 375 ms (Wavelore palm-damp samples)
 gl = exp(-6.9078 * per / (blk{i} > 0 ? 150 * min(2.5, pow(300 / f, 1.5)) * sr / 1000 : sustain * sr / 1000 * pow({fref} / f, {p0})));
 if (hold{i} > 0) {{ gl = gl * exp({rpk} / f); }}      // {rpk} = REPICK_DB over REPICK_S, per pass of the loop
 dl{i}.write(clamp((u + (blk{i} > 0 ? 0 : coup{i} * 0.008)) * gl + x, -4, 4));
 lp2{i} = (1 - bb) * y2 + bb * lp2{i};
 sh2{i} = (1 - sha) * lp2{i} + sha * sh2{i};
-dl2{i}.write(clamp((shg * lp2{i} + (1 - shg) * sh2{i}) * gl + {p2mix} * exlp2{i}, -4, 4));
+u2 = shg * lp2{i} + (1 - shg) * sh2{i};
+yl = ak * u2 + az2{i}a; az2{i}a = u2 - ak * yl;
+u2 = ak * yl + az2{i}b; az2{i}b = yl - ak * u2;
+dl2{i}.write(clamp(u2 * gl + {p2mix} * exlp2{i}, -4, 4));
 env{i} = swelling ? min(1, env{i} + swinc) : 1;
 sy = y * env{i} * env{i} * xs{i};                     // the string itself: feeds the sympathetic bus (strings couple at the bridge, before the pickup)
 s = (y - yd + y2 - yd2) * {pugain} * env{i} * env{i};      // what the pickup hears (both planes)
@@ -194,6 +213,7 @@ def gen_code():
             f"History env{i}(1);", f"History lp{i}(0);", f"History exlp{i}(0);", f"History lastd{i}(1);", f"History blk{i}(0);",
             f"History lasts{i}(0);", f"History symlp{i}(0);", f"History symhp{i}(0);", f"History sh{i}(0);", f"History exlp2{i}(0);",
             f"History live{i}(0);", f"History hold{i}(0);",
+            f"History az{i}a(0);", f"History az{i}b(0);", f"History az2{i}a(0);", f"History az2{i}b(0);",
         ] + expr_decl(i)
     decl.append("History symsum(0);")   # sympathetic-resonance bus: raw sum of last sample's string outputs
     for ch in "lr":   # pickup coil resonance (biquad low-pass): past two inputs and outputs per channel
@@ -204,7 +224,7 @@ def gen_code():
     body = [
         "sr = samplerate;",
         "n = 0; f = 0; per = 0; omega = 0; bb = 0; look = 0; x = 0; y = 0; yd = 0; s = 0; sy = 0; plucked = 0; L = 0; R = 0; pkr = 0; pkn = 0; pkx = 0; pkr2 = 0; pkn2 = 0; pkx2 = 0;"
-        " symacc = 0; othersum = 0; look2 = 0; y2 = 0; yd2 = 0; gl = 0; tb = 0; b = 0; shg = 0; sha = 0; dr = 0; di = 0; dd = 0; hr = 0; hi = 0; u = 0; go = 0;",
+        " symacc = 0; othersum = 0; look2 = 0; y2 = 0; yd2 = 0; gl = 0; tb = 0; b = 0; shg = 0; sha = 0; dr = 0; di = 0; dd = 0; hr = 0; hi = 0; u = 0; go = 0; ib = 0; tk = 0; ak = 0; yl = 0; u2 = 0;",
         "blkall = blockall != lastba; lastba = blockall;",   # palm block: the brain bumps it when the last key lifts
     ] + VIB_BODY + [
         "tb = exp2((60 - tone) / 15);",                         # loop filter scale: Tone 60 = the fit, higher = brighter
@@ -221,7 +241,7 @@ def gen_code():
                                   pkd=round(PICK_FRAC / f_open, 9), pknoise=PICK_NOISE, pkgain=PICK_GAIN,
                                   lb440=LOSS_B440, lpb=LOSS_PB, p2r=round(2 ** (POL2_CENTS * POL2_SPREAD[i] / 1200), 9),
                                   p2mix=POL2_MIX, p2pick=POL2_PICK, pugain=round(PICKUP_GAIN / math.sqrt(1 + POL2_MIX ** 2), 4), sdb=SHELF_DB440, sp=SHELF_P, sc=SHELF_CORNER, fref=LOSS_FREF, p0=LOSS_P0,
-                                  rps=REPICK_S, rpk=round(math.log(10) * REPICK_DB / 20 / REPICK_S, 2),
+                                  bk=B_OPEN[i] / f_open ** B_EXP[i], be=B_EXP[i] - 3, q0=DISP_Q0, q1=DISP_Q1, rps=REPICK_S, rpk=round(math.log(10) * REPICK_DB / 20 / REPICK_S, 2),
                                   gl=round(math.cos(theta), 4), gr=round(math.sin(theta), 4)))
     body += [
         VIB_PICK,

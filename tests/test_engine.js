@@ -14,13 +14,23 @@ function pluck(e, s, p) { e.set("p" + s, p); e.set("d" + s, 0); e.set("v" + s, 0
 
 var DETUNE = [1.5, -1, 0.5, -1.5, 1, -0.5, 1.5, -1, 0.5, -1.5];
 
+// The spectral peak near a pitch guess: the true fundamental, which sharp upper partials do not drag.
+function fundOf(x, midi) {
+    var best = 0, bm = midi;
+    for (var m = midi - 0.15; m <= midi + 0.15; m += 0.0025) {
+        var h = harm(x, 440 * Math.pow(2, (m - 69) / 12)); if (h > best) { best = h; bm = m; }
+    }
+    return bm;
+}
+
 // 1. Tuning: every string, low to high, lands within 4 cents of its note.
 [[9, 47], [3, 64], [0, 80], [2, 90]].forEach(function (c) {
     var e = new Engine();
     e.set("reverb", 0); e.set("vib", 0);
     pluck(e, c[0], c[1]);
     var out = e.run(0.6)[0].subarray(SR * 0.3);
-    var cents = (pitchOf(out) - c[1] - DETUNE[c[0]] / 100) * 100;
+    var m = pitchOf(out); if (c[1] < 60) m = fundOf(out, m);   // bass strings: stiffness drags the autocorrelation sharp
+    var cents = (m - c[1] - DETUNE[c[0]] / 100) * 100;
     console.log("string " + (c[0] + 1) + " note " + c[1] + ": " + cents.toFixed(2) + " cents");
     assert(Math.abs(cents) < 4, "out of tune");
 });

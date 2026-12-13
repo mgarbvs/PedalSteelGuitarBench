@@ -101,6 +101,8 @@ behaves like strings that can be re-tuned while they ring.
   before the pickup, so the strings still couple at the bridge.
 - **Long sustain, fast damping.** A per-pass gain makes each string ring down 60 dB over the Sustain time
   (up to 30 s, steel strings barely die); a released string decays in 150 ms and darkens, like a palm block.
+- **String stiffness.** Two allpass filters in each string's loop sharpen the upper partials the way a stiff steel string does
+  (B measured on the real notes: the thick plain G# string 6 rings its 8th partial about 11 cents sharp), with the fundamental kept in tune.
 - **Slight detune.** Each string is ±0.5–1.5 cents off, so chords shimmer instead of beating perfectly
   in unison like a synth.
 - **Bar vibrato.** A 3.9 Hz (the median of real steel players), up to ±0.3 semitone vibrato that restarts at zero on each pick and fades in over
@@ -194,4 +196,9 @@ Uses `../MaxForLiveTools/build_amxd.py` and `../NAMMaxInstrument_CombinedOnly/sc
 | `tests/test_push_view.js` | Push view: bank styles, pedal looks, waveform peaks |
 | `scripts/check_genexpr.js` | Parses each `.maxpat`'s gen~ code with Cycling '74's GenExpr grammar (run by `build.sh`) |
 | `scripts/render_push_view.py` | Runs `steel_push_view.js` in Max with a scratch patch and writes `docs/pushview.png` |
+| `scripts/phrase_excerpts.json` | The real pedal steel phrases (Cambridge-MT stems: file, start, end) that the phrase test compares against; no audio |
+| `scripts/transcribe_phrase.py` | Cuts those excerpts out of the stems and transcribes them to notes with basic-pitch (run on mbox, ~/bpenv) |
+| `scripts/render_phrase.js` | Plays a transcribed phrase through the brain (Chords mode, default knobs) and the engine with sample-accurate event timing, to a stereo WAV |
+| `scripts/phrase_score.py` | Scores phrase renders against the real excerpts: spectrum per 1/3 octave, spectrogram map, chroma, loudness contour, onset rise, flux; plus real-vs-real references |
+| `scripts/phrase.sh` | Renders the phrases locally, scores them on mbox (`AB=dir` also fetches loudness-matched real/engine WAV pairs) |
 | `TODO.md` | Realism ideas, ordered by audible payoff |
