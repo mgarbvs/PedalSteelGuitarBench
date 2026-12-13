@@ -140,20 +140,21 @@ var notchDb = 20 * Math.log10(h7 / ((h6 + h8) / 2));
 console.log("pickup comb: 7th harmonic " + notchDb.toFixed(1) + " dB vs 6th/8th average");
 assert(h7 < 0.25 * (h6 + h8) / 2, "pickup comb notch at 7th harmonic");
 
-// Pick position: string 4 is plucked 0.2 of the way from the bridge, so its 5th harmonic has a node there.
+// Pick position: string 4 is plucked 0.2 of the way from the bridge, so its 5th harmonic dips. The second
+// plane, picked elsewhere, fills the node to a shallow dip, as in the real open-string notes (-1 to -11 dB).
 var ppe = new Engine();
 pluck(ppe, 3, 64); ppe.set("reverb", 0); ppe.set("vib", 0);
 var ppk = ppe.run(0.3)[0].subarray(SR * 0.02), ppf = 440 * Math.pow(2, (64 - 1.5 / 100 - 69) / 12);
 var ph4 = harm(ppk, 4 * ppf), ph5 = harm(ppk, 5 * ppf), ph6 = harm(ppk, 6 * ppf);
 var pickDb = 20 * Math.log10(ph5 / ((ph4 + ph6) / 2));
 console.log("pick position: 5th harmonic " + pickDb.toFixed(1) + " dB vs 4th/6th average");
-assert(ph5 < 0.316 * (ph4 + ph6) / 2, "pick position node at 5th harmonic");
+assert(pickDb < -3 && pickDb > -12, "shallow pick position dip at 5th harmonic");
 
 // Decay: real steel's A4 4th partial falls ~10.5 dB/s (dry Wavelore notes); the old loop filter took 69.
 var dce = new Engine();
 pluck(dce, 3, 69); dce.set("reverb", 0); dce.set("vib", 0);
-var dcx = dce.run(3)[0], dcf = 4 * 440 * Math.pow(2, -1.5 / 1200);
-var dcRate = 20 * Math.log10(harm(dcx.subarray(SR * 2.5, SR * 3), dcf) / harm(dcx.subarray(SR * 0.5, SR), dcf)) / 2;
+var dcx = dce.run(5)[0], dcf = 4 * 440 * Math.pow(2, -1.5 / 1200);   // over 4 s: the two planes beat, a short span can sit on a swell
+var dcRate = 20 * Math.log10(harm(dcx.subarray(SR * 4.5, SR * 5), dcf) / harm(dcx.subarray(SR * 0.5, SR), dcf)) / 4;
 console.log("decay: A4 4th partial " + dcRate.toFixed(1) + " dB/s");
 assert(dcRate < -6 && dcRate > -16, "A4 4th partial decays like a real steel string");
 
