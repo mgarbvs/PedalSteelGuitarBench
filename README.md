@@ -24,15 +24,21 @@ In both modes: pitch bend slides the bar ±2 frets, mod wheel adds vibrato, CC 6
 
 **MPE** (Push 3, Seaboard, Linnstrument…): each note's own pitch bend bends just its string(s) (±48 semitones,
 the MPE default), pressure swells that string's level, and slide (CC 74) makes it darker or brighter.
-Channel 1 stays global, so ordinary keyboards play exactly as before.
+Channel 1 stays global, so ordinary keyboards play exactly as before. The **MPE** switch (on by default) turns this off:
+with it off, every channel plays like channel 1 and pitch bend moves the bar.
 Click any string on the display to pick it.
 
-On Push the encoders page through **Play** (Bar, Slide, Strum, Bend In, Vibrato, Mode), **Sound**, and **Pedals**
+On Push the encoders page through **Play** (Bar, Slide, Strum, Bend In, Vibrato, Mode, MPE), **Sound**, and **Pedals**
 (each pedal and knee lever shows Off/On; turn one to latch it). SampleSteel adds a **Sample** page.
 The Push 3 screen is drawn in Live 13's own flat style (`m4l/steel_push_view.js`, after Ableton's Looplet):
 **Play** shows the whole neck, with ringing strings lit in the track colour and the bar turning white while you touch it;
 **Pedals** shows the pedal board, one pedal per encoder, with the notes it changes and what the ten strings sound now;
 **Sample** shows the waveform with the loop section lit; **Sound** keeps Push's own dials.
+
+![The Push 3 screen's Play, Pedals and Sample pages](docs/pushview.png)
+
+The picture is `steel_push_view.js` itself, run in Max (`python3 scripts/render_push_view.py docs/pushview.png`), so it shows only our
+graphics: on the Push its own names and values sit on top, and on Sample the first three columns are Push's own dials.
 
 Knobs: **Bar, Slide** (glide time), **Strum**, **Bend In** (how often chords are picked unpedaled then bent up: the steel "cry"),
 **Vibrato**, **Swell** (volume-pedal fade-in per note), **Sustain, Tone, Reverb, Volume**. Every control has Info View help.
@@ -87,7 +93,7 @@ behaves like strings that can be re-tuned while they ring.
   (up to 30 s, steel strings barely die); a released string decays in 150 ms and darkens, like a palm block.
 - **Slight detune.** Each string is ±0.5–1.5 cents off, so chords shimmer instead of beating perfectly
   in unison like a synth.
-- **Bar vibrato.** A 5.5 Hz, up to ±0.3 semitone vibrato that restarts at zero on each pick and fades in over
+- **Bar vibrato.** A 3.9 Hz (the median of real steel players), up to ±0.3 semitone vibrato that restarts at zero on each pick and fades in over
   0.7 s, like a player who picks, then starts shaking the bar. It moves the pitch of every string together,
   because it's one bar.
 - **Volume-pedal swell.** Per-note fade-in with a squared (audio-taper) curve, and CC 11 as a global
@@ -157,6 +163,7 @@ Uses `../MaxForLiveTools/build_amxd.py` and `../NAMMaxInstrument_CombinedOnly/sc
 |---|---|
 | `m4l/steel_brain.js` | MIDI → voicing solver (bar fret × pedal combos), legato bends/slides, Strings mode |
 | `m4l/steel_neck.js` | jsui: neck, bar, pedal board; mouse picking, bar drag, and momentary pedals |
+| `m4l/steel_push_view.js` | Push 3 screen: neck, pedal board and sample waveform, drawn in Live 13's style |
 | `scripts/build_maxpat.py` | Patch + gen~ engine (10 Karplus-Strong strings with gliding pitch, swell, bar vibrato, amp, reverb) |
 | `scripts/build_sampler.py` | SampleSteel: the same patch via `build_maxpat.build()`, with 10 looping sample voices and the SAMPLE card |
 | `tests/test_engine.js` | Runs the generated gen~ code in Node: tuning (±1 cent), glides, headroom, damping, swell |
@@ -164,3 +171,9 @@ Uses `../MaxForLiveTools/build_amxd.py` and `../NAMMaxInstrument_CombinedOnly/sc
 | `tests/test_input.js` | Runs InputSteel's gen~ code with a synthetic input: tuning, input-pitch following, glides, steady sustain, release, Dry, headroom |
 | `tests/test_sampler.js` | Runs SampleSteel's gen~ code with a synthetic sample: tuning, glides, looping, click-free loop seam, one-shot, release |
 | `tests/gen_shim.js` | The GenExpr → JS shim both engine tests share |
+| `tests/test_brain.js` | The voicing solver, legato bends and slides, Strings mode, MPE |
+| `tests/test_neck.js` | Smoke test of the neck jsui with the Max globals stubbed |
+| `tests/test_push_view.js` | Push view: bank styles, pedal looks, waveform peaks |
+| `scripts/check_genexpr.js` | Parses each `.maxpat`'s gen~ code with Cycling '74's GenExpr grammar (run by `build.sh`) |
+| `scripts/render_push_view.py` | Runs `steel_push_view.js` in Max with a scratch patch and writes `docs/pushview.png` |
+| `TODO.md` | Realism ideas, ordered by audible payoff |
