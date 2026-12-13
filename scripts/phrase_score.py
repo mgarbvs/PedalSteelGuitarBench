@@ -133,16 +133,17 @@ def main():
 
     # Reference: real vs real. Same song = how much two real excerpts differ on the stationary metrics; any pair = chance for the timed ones.
     ref = dict(same=[], chance=[])
-    ids = list(reals)
-    for i, a in enumerate(ids):
-        for b in ids[i + 1:]:
-            ra, rb, _ = match(reals[a], reals[b]); ons = onset_times(ra)
-            sa, sb = stationary(ra, ons), stationary(rb, onset_times(rb))
-            same = a.split('_')[0] == b.split('_')[0]
-            if same: ref['same'].append(dict(pair=[a, b], ltas_rms=float(np.sqrt(np.mean((sb['ltas'] - sa['ltas']) ** 2))), ltas_diff=(sb['ltas'] - sa['ltas']),
-                                             range=sb['range'] - sa['range'], crest=sb['crest'] - sa['crest'], rise=sb['rise'] - sa['rise'],
-                                             flux=100 * (sb['flux'] / sa['flux'] - 1), centroid=100 * (sb['centroid'] / sa['centroid'] - 1)))
-            else: ref['chance'].append(dict(pair=[a, b], **timed(ra, rb)))
+    ids = list(reals); pairs = [(a, b) for i, a in enumerate(ids) for b in ids[i + 1:]]
+    if '--refpairs' in sys.argv:                                  # many excerpts: score only an even sample of the pairs
+        cap = int(sys.argv[sys.argv.index('--refpairs') + 1]); pairs = pairs[::max(1, len(pairs) // cap)]
+    for a, b in pairs:
+        ra, rb, _ = match(reals[a], reals[b]); ons = onset_times(ra)
+        sa, sb = stationary(ra, ons), stationary(rb, onset_times(rb))
+        same = a.split('_')[0] == b.split('_')[0]
+        if same: ref['same'].append(dict(pair=[a, b], ltas_rms=float(np.sqrt(np.mean((sb['ltas'] - sa['ltas']) ** 2))), ltas_diff=(sb['ltas'] - sa['ltas']),
+                                         range=sb['range'] - sa['range'], crest=sb['crest'] - sa['crest'], rise=sb['rise'] - sa['rise'],
+                                         flux=100 * (sb['flux'] / sa['flux'] - 1), centroid=100 * (sb['centroid'] / sa['centroid'] - 1)))
+        else: ref['chance'].append(dict(pair=[a, b], **timed(ra, rb)))
     if ref['same']:
         print("\nreference, real vs real of the same song (the natural spread of the stationary metrics):")
         for r in ref['same']:

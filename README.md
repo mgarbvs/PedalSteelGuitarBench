@@ -203,4 +203,10 @@ Uses `../MaxForLiveTools/build_amxd.py` and `../NAMMaxInstrument_CombinedOnly/sc
 | `scripts/render_phrase.js` | Plays a transcribed phrase through the brain (Chords mode, default knobs) and the engine with sample-accurate event timing, to a stereo WAV |
 | `scripts/phrase_score.py` | Scores phrase renders against the real excerpts: spectrum per 1/3 octave, spectrogram map, chroma, loudness contour, onset rise, flux; plus real-vs-real references |
 | `scripts/phrase.sh` | Renders the phrases locally, scores them on mbox (`AB=dir` also fetches loudness-matched real/engine WAV pairs) |
+| `scripts/tab_words.py` | Pulls the ten-string tab systems (fret and pedal words, dash lines, half-pedal marks) out of Greg Cutshaw's free tab PDFs (run on mbox) |
+| `scripts/tab_parse.py` | Reads his notation: columns on a time grid, pedal/lever letters, dash = bend/release/slide while ringing; gives every string's expected pitch (`--selftest`) |
+| `scripts/tab_align.py` | Finds each tab column in his recording of the tab (DP over onset candidates), confirms the expected pitches (pass: 85 % of columns), and measures pick strength, blocks, bend and slide times into ops for `render_tab.js` |
+| `scripts/render_tab.js` | Plays those ops exactly: the brain in Strings mode (pluck, pedal, bar, with measured move times) and the engine, sample-accurate, to a stereo WAV |
+| `scripts/tab_score.py` | Note-level real-vs-engine comparison of a tab render: attack spectrum, decay of held notes, chord ring, bend duration, tail after a palm block |
+| `scripts/tab.sh` | Renders the verified tabs on mbox and scores them (`scripts/phrase_score.py` plus `tab_score.py`; `AB=dir` fetches WAV pairs; the tabs and audio stay on mbox, not in the repo) |
 | `TODO.md` | Realism ideas, ordered by audible payoff |
