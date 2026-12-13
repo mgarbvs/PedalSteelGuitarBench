@@ -70,7 +70,7 @@ def gen_code():
         "Param smpsr(44100);",
         'Buffer smp("smp");',   # bound to the device's buffer~ by the gen~ box: @smp ---smp
         "History vibph(0);", "History vibenv(0);", "History tlpl(0);", "History tlpr(0);",
-    ]
+    ] + bm.VIB_DECL
     for i, o in enumerate(bm.OPEN):
         decl += [
             f"Param p{i}({o});", f"Param g{i}(0);", f"Param k{i}(0);", f"Param v{i}(0.8);",
@@ -86,9 +86,7 @@ def gen_code():
     body = [
         "sr = samplerate;",
         "n = 0; y = 0; o = 0; inc = 0; s = 0; fade = 0; plucked = 0; L = 0; R = 0;",
-        "vibph = wrap(vibph + 3.9 / sr, 0, 1);",          # median of 152 vibratos in real steel recordings
-        "vibenv = min(1, vibenv + 1 / (0.7 * sr));",
-        "vibamt = sin(vibph * twopi) * vib * 0.3 * vibenv;",   # bar vibrato, up to ±0.3 semitone
+    ] + bm.VIB_BODY + [
         "swelling = swell > 1;",
         "swinc = 1 / max(1, swell * sr / 1000);",
         "len = dim(smp);",
@@ -113,7 +111,7 @@ def gen_code():
         body.append(VOICE.format(i=i, expr=bm.EXPR.format(i=i), detune=bm.DETUNE_CENTS[i] / 100, gain=VOICE_GAIN,
                                  gl=round(math.cos(theta), 4), gr=round(math.sin(theta), 4)))
     body += [
-        "if (plucked) { vibenv = 0; }",
+        bm.VIB_PICK,
         "tonek = 1 - exp(-twopi * 200 * pow(2, tone * 0.066) / sr);",   # low-pass 200 Hz → ~19 kHz
         "tlpl = tlpl + tonek * (L - tlpl); L = tlpl;",
         "tlpr = tlpr + tonek * (R - tlpr); R = tlpr;",

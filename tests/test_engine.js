@@ -158,6 +158,35 @@ var dcRate = 20 * Math.log10(harm(dcx.subarray(SR * 4.5, SR * 5), dcf) / harm(dc
 console.log("decay: A4 4th partial " + dcRate.toFixed(1) + " dB/s");
 assert(dcRate < -6 && dcRate > -16, "A4 4th partial decays like a real steel string");
 
+// Human: the same ten-string strum stays finite and under the limiter with riding, drifting vibrato and re-pick damping on.
+e = new Engine();
+e.set("human", 1); e.set("sustain", 20000); e.set("tone", 100); e.set("reverb", 100); e.set("vib", 1);
+for (s = 0; s < 10; s++) pluck(e, s, [66, 63, 68, 64, 59, 56, 54, 52, 50, 47][s]);
+lr = e.run(3); peak = 0;
+for (i = 0; i < lr[0].length; i++) { assert(isFinite(lr[0][i]) && isFinite(lr[1][i])); peak = Math.max(peak, Math.abs(lr[0][i]), Math.abs(lr[1][i])); }
+console.log("human 10-string strum peak " + peak.toFixed(2));
+assert(peak < 0.95, "human headroom");
+
+// Human re-pick damp: a ringing string that is picked again is damped for 8 ms before the new burst; a fresh string is not.
+function repick(human, ringing) {
+    var r = new Engine(), ring = 0, o = new Float64Array(SR * 0.1);   // reads the string's own signal, so the volume-pedal riding does not colour it
+    r.set("reverb", 0); r.set("vib", 0); r.set("human", human);
+    if (ringing) {
+        pluck(r, 3, 64);
+        for (var j = 0; j < SR * 0.5; j++) { r.tick(r.st); if (j >= SR * 0.495) ring += r.st.lasts3 * r.st.lasts3; }
+        ring = Math.sqrt(ring / (SR * 0.005));
+    }
+    pluck(r, 3, 64);
+    for (j = 0; j < o.length; j++) { r.tick(r.st); o[j] = r.st.lasts3; }
+    return { ring: ring, dip: rms(o, SR * 0.005, SR * 0.0075) / (ring || 1), first: rms(o, 0, SR * 0.0075), later: rms(o, SR * 0.02, SR * 0.07) };
+}
+var rpOff = repick(0, true), rpOn = repick(1, true), rpFresh = repick(1, false), rpFreshOff = repick(0, false);
+console.log("re-pick: level 5-7.5 ms after the pick, relative to the ringing string: human " + rpOn.dip.toFixed(2) + ", off " + rpOff.dip.toFixed(2) +
+            "; then " + (rpOn.later / rpOff.later).toFixed(2) + "x; fresh string " + (rpFresh.first / rpFreshOff.first).toFixed(2) + "x");
+assert(rpOn.dip < 0.4 && rpOff.dip > 0.5, "re-pick damps the ringing string before the new burst");
+assert(rpOn.later > 0.5 * rpOff.later && rpOn.later < 2 * rpOff.later, "then the new pick sounds as before");
+assert(Math.abs(rpFresh.first / rpFreshOff.first - 1) < 0.05, "a fresh string is not damped");
+
 console.log("engine: all tests passed");
 
 // Optional demo: E major → legato A major (pedal bend) → slide up to fret 3, through the brain.

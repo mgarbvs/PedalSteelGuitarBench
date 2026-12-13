@@ -206,6 +206,53 @@ assert.strictEqual(B.S.bendFrets, 1, "MPE off: channel 2 bend moves the bar");
 B.touch(0);
 assert([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].every(function (s) { return B.S.str[s].gain === 1; }), "MPE off: no pressure");
 
+// 9f. Sweet: just-intonation cents on the pre-bar note; off = exact semitones, the bar and pedals carry the tuning.
+fresh();
+B.mode(1);
+assert.strictEqual(B.target(2), 68, "sweet off: open G# string is exact");
+B.sweet(1);
+assert(Math.abs(B.target(2) - 67.86) < 1e-9, "sweet on: open G# string 14 cents flat");
+assert(Math.abs(B.target(3) - 64) < 1e-9, "E stays");
+B.bar(1);
+assert(Math.abs(B.target(2) - 68.86) < 1e-9, "bar transposes the tuning: G# string at fret 1 is A, 14 cents flat of G#+1");
+B.bar(0);
+B.pedal("B", 1);
+assert(Math.abs(B.target(2) - 68.98) < 1e-9, "pedal B makes it an A: tuned as an A (2 cents flat)");
+B.sweet(0);
+assert.strictEqual(B.target(2), 69, "switching off restores the exact pitch");
+
+// 9g. Human: jitter never makes a delay negative or a velocity leave (0, 1]; thumb strings are softer; scoops come up to pitch.
+fresh();
+B.human(1);
+var realRandom = Math.random;
+for (var h = 0; h < 200; h++) {
+    fresh(); B.human(1); B.strum(0);
+    play([47 + (h % 12), 59 + (h % 12), 64 + (h % 12), 68 + (h % 12)]);
+    out.forEach(function (m) {
+        if (m[0] === 0 && /^w\d$/.test(m[1])) assert(m[2] >= 0, "negative pick delay");
+        if (m[0] === 0 && /^v\d$/.test(m[1])) assert(m[2] > 0 && m[2] <= 1, "velocity out of range");
+    });
+}
+Math.random = function () { return 0.5; };      // no jitter, no scoop (0.5 > 0.25): only the thumb factor shows
+fresh(); B.human(1); play([47, 64], 127);
+var vels = {};
+out.forEach(function (m) { if (m[0] === 0 && /^v\d$/.test(m[1])) vels[m[1]] = m[2]; });
+assert(Math.abs(vels.v9 - 0.9) < 1e-9 && Math.abs(vels.v3 - 1) < 1e-9, "thumb string softer");
+Math.random = function () { return 0; };        // always scoops, and jitters to the minimum
+fresh(); B.human(1);
+[59, 64, 68].forEach(function (n) { B.note(n, 100); });
+tasks.shift().fn();                             // the chord window only
+assert(B.S.scoop && B.S.str.some(function (x) { return x.pre === 1; }), "fresh chord scooped");
+var s59 = B.S.str.map(function (x, s) { return s; }).filter(function (s) { return B.S.str[s].note === 59; })[0];
+assert(Math.abs(B.target(s59) - 58) < 1e-9, "picked a fret low");
+B.applyBend();
+[59, 64, 68].forEach(function (n) { assert(sounding(n), "scoop lands on " + n); });
+fresh(); B.human(1);                            // legato chord change: never scooped
+play([59, 64, 68]);
+B.note(60, 100); B.note(65, 100); B.note(69, 100); flush();
+assert(!B.S.scoop, "no scoop on legato");
+Math.random = realRandom;
+
 // 10. Gen messages are well formed: name + number.
 out.forEach(function (m) {
     if (m[0] !== 0) return;

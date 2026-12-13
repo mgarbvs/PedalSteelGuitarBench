@@ -33,7 +33,29 @@ POL2_MIX = 0.5                         # its amplitude relative to the first (bo
 POL2_PICK = 1.35                       # the second plane's pick point relative to the first: it fills the first's
                                        # pick-position nulls and scatters the beat phases, as in the real notes
 POL2_SPREAD = [1, -0.8, 1.2, -1, 0.9, -1.1, 1, -0.9, 1.1, -1.2]
+# Human switch (Param human; every one of these does nothing at 0): tune by ear
+REPICK_S, REPICK_DB = 0.008, -20       # re-picking a ringing string: the pick touches it first, so it is damped this much over this long
+VIB_DRIFT, VIB_DEPTH_DRIFT = 0.1, 0.2  # vibrato rate and depth wander about +-10 % / +-20 % (slow lowpassed noise)
+VIB_ONSET_S = 0.3                      # random delay (0 to this) after a pick before the vibrato starts to fade in
+RIDE_TARGET = 0.25                     # volume-pedal riding: level the player steers toward (amp input, peak)
+RIDE_DEPTH = 0.5                       # how much of the level difference the player corrects (1 = full compressor, in dB terms)
+RIDE_MAX_DB = 8                        # make-up gain cap as the notes die
+RIDE_RELEASE_S = 1.5                   # the player backs off at once on a pick (before it sounds), pushes forward slowly
 DEVICE_W = 740
+
+# Bar vibrato: 3.9 Hz sine, up to +-0.3 semitone, restarts at zero on each pick and fades in over 0.7 s (median of 152 real
+# vibratos). With human: lowpassed random targets (new one every 0.8 s, tau 0.4 s) drift its rate and depth, and the
+# fade-in starts up to VIB_ONSET_S late. Shared with SampleSteel.
+VIB_DECL = ["History vtr(0);", "History vtd(0);", "History vr(0);", "History vd(0);", "History vcnt(0);"]
+VIB_BODY = [
+    "vcnt = vcnt - 1;",
+    "if (human > 0 && vcnt <= 0) { vtr = noise(); vtd = noise(); vcnt = 0.8 * sr; }",
+    "vr = vr + 2.5 / sr * (vtr - vr); vd = vd + 2.5 / sr * (vtd - vd);",
+    f"vibph = wrap(vibph + 3.9 * (1 + {VIB_DRIFT} * human * vr) / sr, 0, 1);",          # median of 152 vibratos in real steel recordings (default depth matched too)
+    "vibenv = min(1, vibenv + 1 / (0.7 * sr));",
+    f"vibamt = sin(vibph * twopi) * vib * 0.3 * max(0, vibenv) * (1 + {VIB_DEPTH_DRIFT} * human * vd);",   # bar vibrato, up to ±0.3 semitone
+]
+VIB_PICK = f"if (plucked) {{ vibenv = 0; if (human > 0) {{ vibenv = -{VIB_ONSET_S / 0.7:.4f} * (0.5 + 0.5 * noise()); }} }}"   # negative = waiting to start
 
 # ── Gen~ engine ─────────────────────────────────────────────────────────────
 # One Karplus-Strong waveguide per string: a delay line whose length follows a
@@ -67,8 +89,8 @@ f = mtof(cur{i} + vibamt + {detune});
 per = sr / f;
 omega = twopi * f / sr;
 // a damp (d 0→1) blocks the string for 0.4 s, then it's open again to ring along sympathetically
-if (d{i} != lastd{i}) {{ lastd{i} = d{i}; blk{i} = d{i} > 0 ? 0.4 * sr : 0; }}
-if (blkall && d{i} > 0) {{ blk{i} = 0.4 * sr; }}
+if (d{i} != lastd{i}) {{ lastd{i} = d{i}; blk{i} = d{i} > 0 ? 0.4 * sr : 0; if (d{i} > 0) {{ live{i} = 0; }} }}
+if (blkall && d{i} > 0) {{ blk{i} = 0.4 * sr; live{i} = 0; }}
 blk{i} = max(0, blk{i} - 1);
 b = min(0.6, {lb440} * pow(f / 440, {lpb}) * tb);
 bb = blk{i} > 0 ? bd : b;
@@ -77,10 +99,15 @@ dr = 1 - sha * cos(omega); di = sha * sin(omega); dd = dr * dr + di * di;
 hr = shg + (1 - shg) * (1 - sha) * dr / dd; hi = -(1 - shg) * (1 - sha) * di / dd;   // shelf response at f, for tuning
 look = clamp(per - atan2(bb * sin(omega), 1 - bb * cos(omega)) / omega + atan2(hi, hr) / omega, 2, 8190);
 if (k{i} != lastk{i}) {{ lastk{i} = k{i}; wait{i} = w{i} * sr / 1000; }}
+go = 0;
 if (wait{i} >= 0) {{
     wait{i} = wait{i} - 1;
-    if (wait{i} < 0) {{ burst{i} = per; vel{i} = v{i}; pol{i} = noise() < 0 ? -1 : 1; env{i} = swelling ? 0 : 1; plucked = 1; }}
+    // human: re-picking a ringing string touches it first (heavy loss for a few ms), then the new burst starts
+    if (wait{i} < 0) {{ if (human > 0 && live{i} > 0) {{ hold{i} = {rps} * sr; }} else {{ go = 1; }} }}
 }}
+if (hold{i} > 0) {{ hold{i} = hold{i} - 1; if (hold{i} <= 0) {{ go = 1; }} }}
+if (go) {{ burst{i} = per; vel{i} = v{i}; pol{i} = noise() < 0 ? -1 : 1; env{i} = swelling ? 0 : 1; plucked = 1; live{i} = sustain * sr / 2000; }}   // live: picked less than half the 60 dB time ago (about -30 dB)
+live{i} = max(0, live{i} - 1);
 x = 0;
 pkr = clamp({pkd} * sr / per, 0.1, 0.5);    // the pick point as a fraction of the sounding string (never past the middle)
 pkn = pkr * per;                            // samples of the period spent on the "high" level
@@ -104,6 +131,7 @@ sh{i} = (1 - sha) * lp{i} + sha * sh{i};
 u = shg * lp{i} + (1 - shg) * sh{i};
 // a palm damp falls 60 dB in 150 ms at 300 Hz, slower on low strings, at most 375 ms (Wavelore palm-damp samples)
 gl = exp(-6.9078 * per / (blk{i} > 0 ? 150 * min(2.5, pow(300 / f, 1.5)) * sr / 1000 : sustain * sr / 1000 * pow({fref} / f, {p0})));
+if (hold{i} > 0) {{ gl = gl * exp({rpk} / f); }}      // {rpk} = REPICK_DB over REPICK_S, per pass of the loop
 dl{i}.write(clamp((u + (blk{i} > 0 ? 0 : coup{i} * 0.008)) * gl + x, -4, 4));
 lp2{i} = (1 - bb) * y2 + bb * lp2{i};
 sh2{i} = (1 - sha) * lp2{i} + sha * sh2{i};
@@ -155,7 +183,7 @@ def gen_code():
     decl = [
         "Param vib(0.9);", "Param sustain(12000);", "Param tone(60);", "Param swell(0);",
         "Param blockall(0);", "History lastba(0);", "History vibph(0);", "History vibenv(0);",
-    ]
+    ] + VIB_DECL
     for i, o in enumerate(OPEN):
         decl += [
             f"Param p{i}({o});", f"Param g{i}(0);", f"Param k{i}(0);", f"Param v{i}(0.8);",
@@ -165,6 +193,7 @@ def gen_code():
             f"History lastk{i}(0);", f"History wait{i}(-1);", f"History burst{i}(0);", f"History pol{i}(1);", f"History vel{i}(0);",
             f"History env{i}(1);", f"History lp{i}(0);", f"History exlp{i}(0);", f"History lastd{i}(1);", f"History blk{i}(0);",
             f"History lasts{i}(0);", f"History symlp{i}(0);", f"History symhp{i}(0);", f"History sh{i}(0);", f"History exlp2{i}(0);",
+            f"History live{i}(0);", f"History hold{i}(0);",
         ] + expr_decl(i)
     decl.append("History symsum(0);")   # sympathetic-resonance bus: raw sum of last sample's string outputs
     for ch in "lr":   # pickup coil resonance (biquad low-pass): past two inputs and outputs per channel
@@ -175,11 +204,9 @@ def gen_code():
     body = [
         "sr = samplerate;",
         "n = 0; f = 0; per = 0; omega = 0; bb = 0; look = 0; x = 0; y = 0; yd = 0; s = 0; sy = 0; plucked = 0; L = 0; R = 0; pkr = 0; pkn = 0; pkx = 0; pkr2 = 0; pkn2 = 0; pkx2 = 0;"
-        " symacc = 0; othersum = 0; look2 = 0; y2 = 0; yd2 = 0; gl = 0; tb = 0; b = 0; shg = 0; sha = 0; dr = 0; di = 0; dd = 0; hr = 0; hi = 0; u = 0;",
+        " symacc = 0; othersum = 0; look2 = 0; y2 = 0; yd2 = 0; gl = 0; tb = 0; b = 0; shg = 0; sha = 0; dr = 0; di = 0; dd = 0; hr = 0; hi = 0; u = 0; go = 0;",
         "blkall = blockall != lastba; lastba = blockall;",   # palm block: the brain bumps it when the last key lifts
-        "vibph = wrap(vibph + 3.9 / sr, 0, 1);",          # median of 152 vibratos in real steel recordings (default depth matched too)
-        "vibenv = min(1, vibenv + 1 / (0.7 * sr));",
-        "vibamt = sin(vibph * twopi) * vib * 0.3 * vibenv;",   # bar vibrato, up to ±0.3 semitone
+    ] + VIB_BODY + [
         "tb = exp2((60 - tone) / 15);",                         # loop filter scale: Tone 60 = the fit, higher = brighter
         "bd = 1 - (0.3 + 0.0065 * tone) * 0.6;",               # damped strings go dark too
         "pickc = 0.15 + 0.008 * tone;",
@@ -194,9 +221,10 @@ def gen_code():
                                   pkd=round(PICK_FRAC / f_open, 9), pknoise=PICK_NOISE, pkgain=PICK_GAIN,
                                   lb440=LOSS_B440, lpb=LOSS_PB, p2r=round(2 ** (POL2_CENTS * POL2_SPREAD[i] / 1200), 9),
                                   p2mix=POL2_MIX, p2pick=POL2_PICK, pugain=round(PICKUP_GAIN / math.sqrt(1 + POL2_MIX ** 2), 4), sdb=SHELF_DB440, sp=SHELF_P, sc=SHELF_CORNER, fref=LOSS_FREF, p0=LOSS_P0,
+                                  rps=REPICK_S, rpk=round(math.log(10) * REPICK_DB / 20 / REPICK_S, 2),
                                   gl=round(math.cos(theta), 4), gr=round(math.sin(theta), 4)))
     body += [
-        "if (plucked) { vibenv = 0; }",
+        VIB_PICK,
         "symsum = symacc;",   # sympathetic bus: this sample's total, ready for next sample's "other strings" sum
     ]
     # pickup coil resonance: RBJ low-pass biquad on L and R (this device only, not in output_stage)
@@ -221,8 +249,8 @@ def gen_code():
 def output_stage():
     """Amp, spring reverb and output limiter: turns the voices' L/R sums into out1/out2 (shared by every engine)."""
     decl = [
-        "Param reverb(30);", "Param volume(0);", "Param volpedal(1);",
-        "History volsm(1);", "History revsm(0.3);",
+        "Param reverb(30);", "Param volume(0);", "Param volpedal(1);", "Param human(0);",
+        "History volsm(1);", "History revsm(0.3);", "History rdenv(0);",
         "History dcxl(0);", "History dcyl(0);", "History dcxr(0);", "History dcyr(0);",
     ]
     for side in "lr":
@@ -231,6 +259,12 @@ def output_stage():
         for j in range(len(SPRING_AP)):
             decl.append(f"Delay rva{side}{j}(8192);")
     body = [
+        # human: the player rides the volume pedal. A level follower (fast attack, slow release) steers the gain toward
+        # RIDE_TARGET: down on loud picks, up (capped) as the notes die. Unity at human 0.
+        "rdin = max(abs(L), abs(R)) * 0.7;",
+        f"rdenv = rdenv + (rdin > rdenv ? 1 : 1 / ({RIDE_RELEASE_S} * samplerate)) * (rdin - rdenv);",
+        f"rdg = 1 + human * (clamp(pow({RIDE_TARGET} / max(rdenv, 0.001), {RIDE_DEPTH}), 0.3, {round(10 ** (RIDE_MAX_DB / 20), 3)}) - 1);",
+        "L = L * rdg; R = R * rdg;",
         "dryl = tanh(L * 0.7);",           # a clean amp that only breaks up on big strums
         "dryr = tanh(R * 0.7);",
         "rin = (dryl + dryr) * 0.04;",
@@ -496,6 +530,26 @@ def build(code=None, sound=None, width=DEVICE_W, engine_text="gen~", extra=None,
     wire(push_toggle("mpe"), "pre_mpe")
     wire("pre_mpe", "brain")
 
+    for bid, name, x, info in (
+            ("sweet", "Sweet", 636, "Off: equal-tempered E9, every pitch exact. On: sweetened tuning, the way steel players tune "
+             "for beatless chords: thirds a little flat, the minor third a little sharp. The bar, pedals and levers "
+             "all keep it, so it follows every chord."),
+            ("human", "Human", 686, "Off: a perfect picker. On: a human player. Picking varies a little in level and timing "
+             "(thumb strings softer), some chords are scooped up into pitch from a fret below, the vibrato wanders in speed and "
+             "depth and starts a moment after the pick, a re-picked string is touched first, and the volume pedal rides: "
+             "backed off on loud picks, pushed forward as notes die.")):
+        add(id=bid, maxclass="live.text", varname=bid, numinlets=1, numoutlets=2, outlettype=["", ""],
+            parameter_enable=1, mode=1, text=name, texton=name, annotation_name=name, annotation=info,
+            patching_rect=[x + 900, 540, 46, 18], **pres([x, 89, 46, 17]),
+            saved_attribute_attributes={"valueof": {
+                "parameter_longname": name, "parameter_shortname": name, "parameter_type": 2,
+                "parameter_enum": ["Off", "On"], "parameter_mmax": 1,
+                "parameter_initial_enable": 1, "parameter_initial": [0]}})
+        obj(f"pre_{bid}", f"prepend {bid}", x + 900, 570)
+        wire(push_toggle(bid), f"pre_{bid}")
+        wire(f"pre_{bid}", "brain")
+    wire("pre_human", "engine")
+
     play = [
         ("bar", "Bar", "Bar", 0, 22, 0, 1, "bar",
          "Where the steel bar sits, in frets. Turn it while strings ring to slide. "
@@ -541,14 +595,14 @@ def build(code=None, sound=None, width=DEVICE_W, engine_text="gen~", extra=None,
     wire("load_trig", "msg_bang", 1)
     wire("msg_init", "brain")
     pedal_ids = ["ped_" + p[0] + "_menu" for p in PEDALS]
-    for bid in ["mode", "mpe_menu"] + pedal_ids + [p[0] for p in play + sound] + extra_bids:
+    for bid in ["mode", "mpe_menu", "sweet_menu", "human_menu"] + pedal_ids + [p[0] for p in play + sound] + extra_bids:
         wire("msg_bang", bid)
 
     # Push: one encoder page each for playing, sound and the pedals (latch them from the encoders).
     extra_params = [b for b in extra_bids if any(x["box"]["id"] == b and x["box"].get("parameter_enable") and
                     not x["box"]["saved_attribute_attributes"]["valueof"].get("parameter_invisible") for x in boxes)]
-    banks = [("Play", [p[0] for p in play] + ["mode", "mpe_menu"]),
-             ("Sound", [p[0] for p in sound] + ([] if extra_bank else extra_params)),
+    banks = [("Play", [p[0] for p in play] + ["mode", "mpe_menu", "sweet_menu"]),
+             ("Sound", [p[0] for p in sound] + ([] if extra_bank else extra_params) + ["human_menu"]),
              ("Pedals", pedal_ids)] + ([(extra_bank, extra_params)] if extra_bank else [])
     params = param_banks(banks)
 

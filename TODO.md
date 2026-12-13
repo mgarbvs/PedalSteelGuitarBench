@@ -11,7 +11,7 @@ single-string tests.
   SampleSteel and InputSteel get it too; decide whether they should.
 
 ## Pitch
-- [ ] **Sweetened tuning.** `OPEN` and `CHANGES` in `m4l/steel_brain.js` are whole semitones, so
+- [x] **Sweetened tuning.** Done as the Sweet switch: one cents table by pitch class above E, applied to each string's pre-bar note in `target()` (so pedals and the bar carry it), not per open string and per pedal. Original note: `OPEN` and `CHANGES` in `m4l/steel_brain.js` are whole semitones, so
   major thirds beat like a keyboard. Players tune thirds about 14 cents flat (G# strings, the
   A-pedal C#, and so on) for beatless triads. Add a cents table per open string and per pedal
   change inside `target()`; leave the solver's integer pitch matching alone. It will sound
@@ -21,16 +21,16 @@ single-string tests.
   string moves in lockstep, which reads as synth portamento. Ease the bar in and out (smoothstep),
   let pedals land against a stop (ease-out), and jitter each string's glide time about ±15% in
   `sendPitches()`. SampleSteel and InputSteel have their own ramps.
-- [ ] **Bar scoop.** Slide into some fresh chords from a fret or so below. The `pre` mechanism
+- [x] **Bar scoop.** Done in the Human switch: 1 fresh chord in 4 is picked a fret low and slid up 70 ms after the last string. Original note: Slide into some fresh chords from a fret or so below. The `pre` mechanism
   that does the pedal "cry" in `solve()` can do the same for the bar.
-- [ ] **Humanised vibrato.** It is a fixed 5.5 Hz sine (`vibph`/`vibenv` in `gen_code()`). Add
+- [x] **Humanised vibrato.** Done in the Human switch (PedalSteel and SampleSteel): slow rate and depth drift, 0-300 ms onset delay. Original note: It is a fixed 5.5 Hz sine (`vibph`/`vibenv` in `gen_code()`). Add
   slow random drift in rate and depth, and vary the onset delay.
 
 ## Player
-- [ ] **Volume-pedal riding.** Players pick with the pedal backed off and push it forward as the
+- [x] **Volume-pedal riding.** Done in the Human switch, in `output_stage()` (all three devices). Original note: Players pick with the pedal backed off and push it forward as the
   note dies: soft attack, flat sustain. Swell only fades in. A slow auto-gain (level follower with
   capped make-up gain) in the output stage would emulate it.
-- [ ] **Picking.** Every string gets the key velocity and exact Strum spacing (end of `solve()`).
+- [x] **Picking.** Done in the Human switch except the "slightly early" thumb (the thumb is only softer): velocity and timing jitter in `solve()`, and a re-pick damp in the `STRING` template. Original note: Every string gets the key velocity and exact Strum spacing (end of `solve()`).
   Add a darker, slightly early thumb on the low strings, small velocity and timing jitter, and a
   brief damp when a ringing string is picked again.
 

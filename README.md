@@ -28,7 +28,7 @@ Channel 1 stays global, so ordinary keyboards play exactly as before. The **MPE*
 with it off, every channel plays like channel 1 and pitch bend moves the bar.
 Click any string on the display to pick it.
 
-On Push the encoders page through **Play** (Bar, Slide, Strum, Bend In, Vibrato, Mode, MPE), **Sound**, and **Pedals**
+On Push the encoders page through **Play** (Bar, Slide, Strum, Bend In, Vibrato, Mode, MPE, Sweet), **Sound** (with Human at the end), and **Pedals**
 (each pedal and knee lever shows Off/On; turn one to latch it). SampleSteel adds a **Sample** page.
 The Push 3 screen is drawn in Live 13's own flat style (`m4l/steel_push_view.js`, after Ableton's Looplet):
 **Play** shows the whole neck, with ringing strings lit in the track colour and the bar turning white while you touch it;
@@ -42,6 +42,9 @@ graphics: on the Push its own names and values sit on top, and on Sample the fir
 
 Knobs: **Bar, Slide** (glide time), **Strum**, **Bend In** (how often chords are picked unpedaled then bent up: the steel "cry"),
 **Vibrato**, **Swell** (volume-pedal fade-in per note), **Sustain, Tone, Reverb, Volume**. Every control has Info View help.
+Two switches sit in the SOUND card's header, both off by default (off, the sound is exactly what it was without them):
+**Sweet** tunes the way steel players do, thirds a little flat (see below), and **Human** makes the player and the amp less perfect
+(picking, scoops, vibrato, re-picks and volume-pedal riding, see below).
 
 Pedal board: **outlined** = pressed by the voicing for this chord, **solid** = latched by you,
 **solid with a white border** = latched and this chord uses it.
@@ -69,6 +72,13 @@ behaves like strings that can be re-tuned while they ring.
   Bend In also makes raise pedals cheaper in the scoring, so the player reaches for them more.
 - **Cabinet drop.** Each raise pedal or lever that's down flattens the strings it doesn't pull by 1 cent,
   like a real cabinet flexing under the extra tension (`CAB_DROP` in `steel_brain.js`).
+- **Sweet tuning (Sweet switch).** E9 thirds are tuned flat for beatless chords. A 12-entry cents table (`SWEET` in `steel_brain.js`,
+  by pitch class above E: G# -14, C# -12, D# -12, D -10, the RKL minor third G +16, and a few cents on F#, A, B) is added to each string's note
+  before the bar moves it, so the bar transposes the tuning and each pedal or lever brings its own (an A-pedal C# is tuned as a C#). The solver
+  and the neck display still see whole semitones.
+- **Human switch, at the keys (Chords mode).** Every string's velocity varies about ±8 % and its timing about ±3 ms on top of the Strum spacing,
+  and the thumb strings (7-10) are picked 10 % softer, so a little darker. About one fresh chord in four is picked a fret low and the bar slides up
+  into pitch 70 ms after the last string (the same mechanism as the pedal cry, never both on one chord).
 - **Strum and pick order.** Chords are picked low string to high with the Strum spacing, like a thumb and
   fingerpicks rolling through a grip.
 
@@ -96,6 +106,13 @@ behaves like strings that can be re-tuned while they ring.
 - **Bar vibrato.** A 3.9 Hz (the median of real steel players), up to ±0.3 semitone vibrato that restarts at zero on each pick and fades in over
   0.7 s, like a player who picks, then starts shaking the bar. It moves the pitch of every string together,
   because it's one bar.
+- **Human vibrato.** With Human on, the vibrato's rate (±10 %) and depth (±20 %) wander slowly (lowpassed random targets), and it
+  starts 0-300 ms after each pick instead of right away. SampleSteel takes the same vibrato.
+- **Re-picked strings (Human).** Picking a string that is still ringing touches it first: about 8 ms of heavy loss (about -20 dB) before the new
+  burst begins. PedalSteel only.
+- **Volume-pedal riding (Human).** A slow level follower steers the gain: it drops within 10 ms on a loud pick (down to about -1.5 dB on a chord)
+  and recovers over about 1.5 s, with make-up gain capped at +8 dB as the notes die, like a player pushing the pedal forward. It sits in the
+  shared output stage, so SampleSteel and InputSteel have it too. Unity when Human is off.
 - **Volume-pedal swell.** Per-note fade-in with a squared (audio-taper) curve, and CC 11 as a global
   volume pedal, for the "no attack" steel swell.
 - **Sympathetic resonance.** A shared bus carries the (DC-blocked, lowpassed) average of every other
@@ -129,6 +146,7 @@ The screenshot uses `docs/sample.wav`, a synthetic bowed-style tone at C3.
 | **Sustain** | How long a held note fades; fully up (the default) never fades. |
 | **Tone** | A low-pass filter, fully open by default. |
 | Swell, Reverb, Volume | As in PedalSteel (same spring reverb and amp). |
+| Sweet, Human | As in PedalSteel, except Human's re-pick damp (the voices already crossfade a re-picked note). |
 
 The dropped file's path is saved with the Live set and reloads with it. Stereo files play their left channel.
 The brain drives both devices the same way, so every improvement to `steel_brain.js` reaches both.
@@ -166,12 +184,12 @@ Uses `../MaxForLiveTools/build_amxd.py` and `../NAMMaxInstrument_CombinedOnly/sc
 | `m4l/steel_push_view.js` | Push 3 screen: neck, pedal board and sample waveform, drawn in Live 13's style |
 | `scripts/build_maxpat.py` | Patch + gen~ engine (10 Karplus-Strong strings with gliding pitch, swell, bar vibrato, amp, reverb) |
 | `scripts/build_sampler.py` | SampleSteel: the same patch via `build_maxpat.build()`, with 10 looping sample voices and the SAMPLE card |
-| `tests/test_engine.js` | Runs the generated gen~ code in Node: tuning (±1 cent), glides, headroom, damping, swell |
+| `tests/test_engine.js` | Runs the generated gen~ code in Node: tuning (±1 cent), glides, headroom, damping, swell, Human re-pick damp |
 | `scripts/build_input.py` | InputSteel: the same patch as an audio effect, 10 pitch-shifted voices of the input, fzero~ tracking, MIDI From |
 | `tests/test_input.js` | Runs InputSteel's gen~ code with a synthetic input: tuning, input-pitch following, glides, steady sustain, release, Dry, headroom |
 | `tests/test_sampler.js` | Runs SampleSteel's gen~ code with a synthetic sample: tuning, glides, looping, click-free loop seam, one-shot, release |
 | `tests/gen_shim.js` | The GenExpr → JS shim both engine tests share |
-| `tests/test_brain.js` | The voicing solver, legato bends and slides, Strings mode, MPE |
+| `tests/test_brain.js` | The voicing solver, legato bends and slides, Strings mode, MPE, Sweet tuning, Human picking and scoops |
 | `tests/test_neck.js` | Smoke test of the neck jsui with the Max globals stubbed |
 | `tests/test_push_view.js` | Push view: bank styles, pedal looks, waveform peaks |
 | `scripts/check_genexpr.js` | Parses each `.maxpat`'s gen~ code with Cycling '74's GenExpr grammar (run by `build.sh`) |
