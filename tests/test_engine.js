@@ -141,6 +141,14 @@ var pickDb = 20 * Math.log10(ph5 / ((ph4 + ph6) / 2));
 console.log("pick position: 5th harmonic " + pickDb.toFixed(1) + " dB vs 4th/6th average");
 assert(ph5 < 0.316 * (ph4 + ph6) / 2, "pick position node at 5th harmonic");
 
+// Decay: real steel's A4 4th partial falls ~10.5 dB/s (dry Wavelore notes); the old loop filter took 69.
+var dce = new Engine();
+pluck(dce, 3, 69); dce.set("reverb", 0); dce.set("vib", 0);
+var dcx = dce.run(3)[0], dcf = 4 * 440 * Math.pow(2, -1.5 / 1200);
+var dcRate = 20 * Math.log10(harm(dcx.subarray(SR * 2.5, SR * 3), dcf) / harm(dcx.subarray(SR * 0.5, SR), dcf)) / 2;
+console.log("decay: A4 4th partial " + dcRate.toFixed(1) + " dB/s");
+assert(dcRate < -6 && dcRate > -16, "A4 4th partial decays like a real steel string");
+
 console.log("engine: all tests passed");
 
 // Optional demo: E major → legato A major (pedal bend) → slide up to fret 3, through the brain.

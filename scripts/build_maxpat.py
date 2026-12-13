@@ -19,6 +19,12 @@ PICKUP_RES_Q = 1.5
 PICK_FRAC = 0.2          # where the right hand picks: distance from the bridge as a fraction of the open string (about 4.8" of 24"); tune by ear
 PICK_NOISE = 0.1         # pick scratch: noise mixed into the pluck, so no two picks are identical
 PICK_GAIN = 0.32         # pick level: keeps overall levels where they were with the old noise pick
+# String loss at the default Tone/Sustain, fitted to the per-partial decays of dry Wavelore steel notes
+# (scripts/decay_fit.py; 15 notes, 165-524 Hz, median error 1.4 dB/s). Three parts:
+LOSS_FREF, LOSS_P0 = 486.2, 0.781      # flat loss: Sustain's 60 dB time holds at FREF Hz, lower notes ring longer
+LOSS_B440, LOSS_PB = 0.01605, -2.259   # one-pole loop filter coefficient at 440 Hz, scaled by (f/440)^PB
+SHELF_DB440, SHELF_P = 13.70, 0.515    # shelf: extra dB/s above CORNER x f0 (none at the fundamental), scaled by (f/440)^P
+SHELF_CORNER = 4.867
 DEVICE_W = 740
 
 # ── Gen~ engine ─────────────────────────────────────────────────────────────
@@ -55,8 +61,12 @@ omega = twopi * f / sr;
 if (d{i} != lastd{i}) {{ lastd{i} = d{i}; blk{i} = d{i} > 0 ? 0.4 * sr : 0; }}
 if (blkall && d{i} > 0) {{ blk{i} = 0.4 * sr; }}
 blk{i} = max(0, blk{i} - 1);
+b = min(0.6, {lb440} * pow(f / 440, {lpb}) * tb);
 bb = blk{i} > 0 ? bd : b;
-look = clamp(per - atan2(bb * sin(omega), 1 - bb * cos(omega)) / omega, 2, 8190);
+shg = dbtoa(-{sdb} * pow(f / 440, {sp}) / f); sha = exp(-{sc} * omega);    // shelf gain above the corner, corner pole
+dr = 1 - sha * cos(omega); di = sha * sin(omega); dd = dr * dr + di * di;
+hr = shg + (1 - shg) * (1 - sha) * dr / dd; hi = -(1 - shg) * (1 - sha) * di / dd;   // shelf response at f, for tuning
+look = clamp(per - atan2(bb * sin(omega), 1 - bb * cos(omega)) / omega + atan2(hi, hr) / omega, 2, 8190);
 if (k{i} != lastk{i}) {{ lastk{i} = k{i}; wait{i} = w{i} * sr / 1000; }}
 if (wait{i} >= 0) {{
     wait{i} = wait{i} - 1;
@@ -75,7 +85,9 @@ x = exlp{i};
 y = dl{i}.read(look + 1, interp="cubic");                 // + 1: gen~'s cubic read is one sample short (measured in Max)
 yd = dl{i}.read(look + 1 + {pud} * sr, interp="cubic");
 lp{i} = (1 - bb) * y + bb * lp{i};
-dl{i}.write(clamp((lp{i} + (blk{i} > 0 ? 0 : coup{i} * 0.008)) * exp(-6.9078 * per / ((blk{i} > 0 ? 150 : sustain) * sr / 1000)) + x, -4, 4));
+sh{i} = (1 - sha) * lp{i} + sha * sh{i};
+u = shg * lp{i} + (1 - shg) * sh{i};
+dl{i}.write(clamp((u + (blk{i} > 0 ? 0 : coup{i} * 0.008)) * exp(-6.9078 * per / (blk{i} > 0 ? 150 * sr / 1000 : sustain * sr / 1000 * pow({fref} / f, {p0}))) + x, -4, 4));
 env{i} = swelling ? min(1, env{i} + swinc) : 1;
 sy = y * env{i} * env{i} * xs{i};                     // the string itself: feeds the sympathetic bus (strings couple at the bridge, before the pickup)
 s = (y - yd) * {pugain} * env{i} * env{i};      // what the pickup hears
@@ -132,7 +144,7 @@ def gen_code():
             f"History cur{i}({o});", f"History last{i}({o});", f"History slope{i}(0);", f"History left{i}(0);",
             f"History lastk{i}(0);", f"History wait{i}(-1);", f"History burst{i}(0);", f"History pol{i}(1);", f"History vel{i}(0);",
             f"History env{i}(1);", f"History lp{i}(0);", f"History exlp{i}(0);", f"History lastd{i}(1);", f"History blk{i}(0);",
-            f"History lasts{i}(0);", f"History symlp{i}(0);", f"History symhp{i}(0);",
+            f"History lasts{i}(0);", f"History symlp{i}(0);", f"History symhp{i}(0);", f"History sh{i}(0);",
         ] + expr_decl(i)
     decl.append("History symsum(0);")   # sympathetic-resonance bus: raw sum of last sample's string outputs
     for ch in "lr":   # pickup coil resonance (biquad low-pass): past two inputs and outputs per channel
@@ -143,12 +155,12 @@ def gen_code():
     body = [
         "sr = samplerate;",
         "n = 0; f = 0; per = 0; omega = 0; bb = 0; look = 0; x = 0; y = 0; yd = 0; s = 0; sy = 0; plucked = 0; L = 0; R = 0; pkr = 0; pkn = 0; pkx = 0;"
-        " symacc = 0; othersum = 0;",
+        " symacc = 0; othersum = 0; tb = 0; b = 0; shg = 0; sha = 0; dr = 0; di = 0; dd = 0; hr = 0; hi = 0; u = 0;",
         "blkall = blockall != lastba; lastba = blockall;",   # palm block: the brain bumps it when the last key lifts
         "vibph = wrap(vibph + 5.5 / sr, 0, 1);",
         "vibenv = min(1, vibenv + 1 / (0.7 * sr));",
         "vibamt = sin(vibph * twopi) * vib * 0.3 * vibenv;",   # bar vibrato, up to ±0.3 semitone
-        "b = 1 - (0.3 + 0.0065 * tone);",                      # loop filter: higher tone = brighter
+        "tb = exp2((60 - tone) / 15);",                         # loop filter scale: Tone 60 = the fit, higher = brighter
         "bd = 1 - (0.3 + 0.0065 * tone) * 0.6;",               # damped strings go dark too
         "pickc = 0.15 + 0.008 * tone;",
         "swelling = swell > 1;",
@@ -160,6 +172,7 @@ def gen_code():
         body.append(STRING.format(i=i, expr=EXPR.format(i=i), detune=DETUNE_CENTS[i] / 100,
                                   pud=round(PICKUP_FRAC / f_open, 9), pugain=PICKUP_GAIN,
                                   pkd=round(PICK_FRAC / f_open, 9), pknoise=PICK_NOISE, pkgain=PICK_GAIN,
+                                  lb440=LOSS_B440, lpb=LOSS_PB, sdb=SHELF_DB440, sp=SHELF_P, sc=SHELF_CORNER, fref=LOSS_FREF, p0=LOSS_P0,
                                   gl=round(math.cos(theta), 4), gr=round(math.sin(theta), 4)))
     body += [
         "if (plucked) { vibenv = 0; }",
