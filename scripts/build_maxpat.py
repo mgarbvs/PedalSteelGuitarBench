@@ -14,8 +14,8 @@ OPEN = [66, 63, 68, 64, 59, 56, 54, 52, 50, 47]      # E9, strings 1..10
 DETUNE_CENTS = [1.5, -1, 0.5, -1.5, 1, -0.5, 1.5, -1, 0.5, -1.5]
 PICKUP_FRAC = 1 / 14     # pickup distance from the bridge as a fraction of the open string (about 1.7" of 24"); tune by ear
 PICKUP_GAIN = 0.81       # make-up gain after the comb: keeps levels where they were without the pickup
-PICKUP_RES_HZ = 4000     # coil resonance; tune by ear
-PICKUP_RES_Q = 1.5
+PICKUP_RES_HZ = 1300     # coil + cable resonance, fitted to the partial levels of dry Wavelore DI notes
+PICKUP_RES_Q = 2.21      # (scripts/score.sh; median partial-level error 10.0 -> 4.6 dB)
 PICK_FRAC = 0.2          # where the right hand picks: distance from the bridge as a fraction of the open string (about 4.8" of 24"); tune by ear
 PICK_NOISE = 0.1         # pick scratch: noise mixed into the pluck, so no two picks are identical
 PICK_GAIN = 0.32         # pick level: keeps overall levels where they were with the old noise pick
@@ -25,6 +25,11 @@ LOSS_FREF, LOSS_P0 = 486.2, 0.781      # flat loss: Sustain's 60 dB time holds a
 LOSS_B440, LOSS_PB = 0.01605, -2.259   # one-pole loop filter coefficient at 440 Hz, scaled by (f/440)^PB
 SHELF_DB440, SHELF_P = 13.70, 0.515    # shelf: extra dB/s above CORNER x f0 (none at the fundamental), scaled by (f/440)^P
 SHELF_CORNER = 4.867
+# Second polarization: a parallel waveguide per string, detuned by a fraction of a cent, so partials beat
+# slowly like real strings (dry Wavelore notes: 2-4 dB envelope wobble on partials 3-12, ~0.3-0.9 c apart).
+POL2_CENTS = 0.3                       # detune of the second plane (alternating sign, varied per string)
+POL2_MIX = 0.4                         # its amplitude relative to the first (both swept with scripts/score.sh)
+POL2_SPREAD = [1, -0.8, 1.2, -1, 0.9, -1.1, 1, -0.9, 1.1, -1.2]
 DEVICE_W = 740
 
 # ── Gen~ engine ─────────────────────────────────────────────────────────────
@@ -85,13 +90,21 @@ exlp{i} = exlp{i} + pickc * vel{i} * (pkx - exlp{i});
 x = exlp{i};
 y = dl{i}.read(look + 1, interp="cubic");                 // + 1: gen~'s cubic read is one sample short (measured in Max)
 yd = dl{i}.read(look + 1 + {pud} * sr, interp="cubic");
+look2 = min(8190, look * {p2r});                          // second polarization, a fraction of a cent away
+y2 = dl2{i}.read(look2 + 1, interp="cubic");
+yd2 = dl2{i}.read(look2 + 1 + {pud} * sr, interp="cubic");
 lp{i} = (1 - bb) * y + bb * lp{i};
 sh{i} = (1 - sha) * lp{i} + sha * sh{i};
 u = shg * lp{i} + (1 - shg) * sh{i};
-dl{i}.write(clamp((u + (blk{i} > 0 ? 0 : coup{i} * 0.008)) * exp(-6.9078 * per / (blk{i} > 0 ? 150 * sr / 1000 : sustain * sr / 1000 * pow({fref} / f, {p0}))) + x, -4, 4));
+// a palm damp falls 60 dB in 150 ms at 300 Hz, slower on low strings, at most 375 ms (Wavelore palm-damp samples)
+gl = exp(-6.9078 * per / (blk{i} > 0 ? 150 * min(2.5, pow(300 / f, 1.5)) * sr / 1000 : sustain * sr / 1000 * pow({fref} / f, {p0})));
+dl{i}.write(clamp((u + (blk{i} > 0 ? 0 : coup{i} * 0.008)) * gl + x, -4, 4));
+lp2{i} = (1 - bb) * y2 + bb * lp2{i};
+sh2{i} = (1 - sha) * lp2{i} + sha * sh2{i};
+dl2{i}.write(clamp((shg * lp2{i} + (1 - shg) * sh2{i}) * gl + {p2mix} * x, -4, 4));
 env{i} = swelling ? min(1, env{i} + swinc) : 1;
 sy = y * env{i} * env{i} * xs{i};                     // the string itself: feeds the sympathetic bus (strings couple at the bridge, before the pickup)
-s = (y - yd) * {pugain} * env{i} * env{i};      // what the pickup hears
+s = (y - yd + y2 - yd2) * {pugain} * env{i} * env{i};      // what the pickup hears (both planes)
 {expr}
 L = L + s * {gl};
 R = R + s * {gr};
@@ -141,7 +154,7 @@ def gen_code():
         decl += [
             f"Param p{i}({o});", f"Param g{i}(0);", f"Param k{i}(0);", f"Param v{i}(0.8);",
             f"Param w{i}(0);", f"Param d{i}(1);",
-            f"Delay dl{i}(8192);",
+            f"Delay dl{i}(8192);", f"Delay dl2{i}(8192);", f"History lp2{i}(0);", f"History sh2{i}(0);",
             f"History cur{i}({o});", f"History last{i}({o});", f"History st{i}({o});", f"History tot{i}(1);", f"History left{i}(0);",
             f"History lastk{i}(0);", f"History wait{i}(-1);", f"History burst{i}(0);", f"History pol{i}(1);", f"History vel{i}(0);",
             f"History env{i}(1);", f"History lp{i}(0);", f"History exlp{i}(0);", f"History lastd{i}(1);", f"History blk{i}(0);",
@@ -156,7 +169,7 @@ def gen_code():
     body = [
         "sr = samplerate;",
         "n = 0; f = 0; per = 0; omega = 0; bb = 0; look = 0; x = 0; y = 0; yd = 0; s = 0; sy = 0; plucked = 0; L = 0; R = 0; pkr = 0; pkn = 0; pkx = 0;"
-        " symacc = 0; othersum = 0; tb = 0; b = 0; shg = 0; sha = 0; dr = 0; di = 0; dd = 0; hr = 0; hi = 0; u = 0;",
+        " symacc = 0; othersum = 0; look2 = 0; y2 = 0; yd2 = 0; gl = 0; tb = 0; b = 0; shg = 0; sha = 0; dr = 0; di = 0; dd = 0; hr = 0; hi = 0; u = 0;",
         "blkall = blockall != lastba; lastba = blockall;",   # palm block: the brain bumps it when the last key lifts
         "vibph = wrap(vibph + 3.9 / sr, 0, 1);",          # median of 152 vibratos in real steel recordings (default depth matched too)
         "vibenv = min(1, vibenv + 1 / (0.7 * sr));",
@@ -171,9 +184,10 @@ def gen_code():
         theta = (0.5 + 0.3 * (4.5 - i) / 4.5) * math.pi / 2     # string 1 right, string 10 left
         f_open = 440 * 2 ** ((OPEN[i] - 69) / 12)
         body.append(STRING.format(i=i, expr=EXPR.format(i=i), detune=DETUNE_CENTS[i] / 100,
-                                  pud=round(PICKUP_FRAC / f_open, 9), pugain=PICKUP_GAIN,
+                                  pud=round(PICKUP_FRAC / f_open, 9),
                                   pkd=round(PICK_FRAC / f_open, 9), pknoise=PICK_NOISE, pkgain=PICK_GAIN,
-                                  lb440=LOSS_B440, lpb=LOSS_PB, sdb=SHELF_DB440, sp=SHELF_P, sc=SHELF_CORNER, fref=LOSS_FREF, p0=LOSS_P0,
+                                  lb440=LOSS_B440, lpb=LOSS_PB, p2r=round(2 ** (POL2_CENTS * POL2_SPREAD[i] / 1200), 9),
+                                  p2mix=POL2_MIX, pugain=round(PICKUP_GAIN / math.sqrt(1 + POL2_MIX ** 2), 4), sdb=SHELF_DB440, sp=SHELF_P, sc=SHELF_CORNER, fref=LOSS_FREF, p0=LOSS_P0,
                                   gl=round(math.cos(theta), 4), gr=round(math.sin(theta), 4)))
     body += [
         "if (plucked) { vibenv = 0; }",

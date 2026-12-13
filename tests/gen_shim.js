@@ -24,8 +24,8 @@ Delay.prototype.read = function (t, interp) { // t samples ago, t=1 = last write
     return cubic(at(-1), at(0), at(1), at(2), pos - i1);
 };
 
-function Engine(code) {
-    var seed = 1; // seeded noise: every run renders the same pick, so tests never flake
+function Engine(code, seed) {
+    seed = seed || 1; // seeded noise: every run renders the same pick, so tests never flake (small seeds start near -1)
     var st = this.st = {
         samplerate: SR, twopi: 2 * Math.PI, pi: Math.PI, floor: Math.floor, in1: 0, in2: 0, out1: 0, out2: 0,
         mtof: function (m) { return 440 * Math.pow(2, (m - 69) / 12); },
