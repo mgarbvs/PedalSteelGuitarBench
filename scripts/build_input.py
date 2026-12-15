@@ -30,7 +30,7 @@ if (left{i} > 0) {{ left{i} = left{i} - 1; cur{i} = st{i} + (last{i} - st{i}) * 
 if (k{i} != lastk{i}) {{ lastk{i} = k{i}; wait{i} = w{i} * sr / 1000; }}
 if (wait{i} >= 0) {{
     wait{i} = wait{i} - 1;
-    if (wait{i} < 0) {{ amp{i} = v{i} * v{i}; env{i} = swelling ? 0 : 1; plucked = 1; }}
+    if (wait{i} < 0) {{ amp{i} = v{i} * v{i}; env{i} = swelling > 0 ? 0 : 1; plucked = 1; }}
 }}
 y = 0;
 if (amp{i} > 0.00001) {{
@@ -41,7 +41,7 @@ if (amp{i} > 0.00001) {{
     y = inp.read(ph{i} * win + 1, interp="cubic") * wa * wa + inp.read(pb * win + 1, interp="cubic") * wb * wb;
     amp{i} = amp{i} * (d{i} > 0 ? relk : susk);
 }}
-env{i} = swelling ? min(1, env{i} + swinc) : 1;
+env{i} = swelling > 0 ? min(1, env{i} + swinc) : 1;
 s = y * amp{i} * env{i} * env{i} * {gain};
 {expr}
 L = L + s * {gl};
@@ -89,7 +89,7 @@ def gen_code():
         body.append(VOICE.format(i=i, expr=bm.EXPR.format(i=i), detune=bm.DETUNE_CENTS[i] / 100, gain=VOICE_GAIN,
                                  gl=round(math.cos(theta), 4), gr=round(math.sin(theta), 4)))
     body += [
-        "if (plucked) { vibenv = 0; }",
+        "if (plucked > 0) { vibenv = 0; }",
         "tonek = 1 - exp(-twopi * 200 * pow(2, tone * 0.066) / sr);",   # low-pass 200 Hz → ~19 kHz
         "tlpl = tlpl + tonek * (L - tlpl); L = tlpl;",
         "tlpr = tlpr + tonek * (R - tlpr); R = tlpr;",

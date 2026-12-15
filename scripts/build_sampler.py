@@ -27,34 +27,34 @@ if (wait{i} >= 0) {{
     wait{i} = wait{i} - 1;
     if (wait{i} < 0) {{
         ofade{i} = amp{i} > 0.00001; oamp{i} = amp{i} * env{i} * env{i}; opos{i} = pos{i};   // the ringing note fades out
-        pos{i} = 0; amp{i} = v{i} * v{i}; env{i} = swelling ? 0 : 1; plucked = 1;
+        pos{i} = 0; amp{i} = v{i} * v{i}; env{i} = swelling > 0 ? 0 : 1; plucked = 1;
     }}
 }}
 y = 0; o = 0;
 if (amp{i} > 0.00001) {{
     inc = mtof(cur{i} + vibamt + {detune}) * ratek;
     y = peek(smp, pos{i}, 0, interp="spline", boundmode="ignore");
-    if (xfading && pos{i} > xfstart) {{   // equal-power crossfade into the loop start: no click at the seam
+    if (xfading > 0 && pos{i} > xfstart) {{   // equal-power crossfade into the loop start: no click at the seam
         fade = min(1, (pos{i} - xfstart) / xf);   // past End (knob moved, shorter sample): >1 → sqrt NaN → silence
         y = y * sqrt(1 - fade) + peek(smp, pos{i} - ll, 0, interp="spline", boundmode="ignore") * sqrt(fade);
     }}
     if (ofade{i} > 0) {{   // re-picked while ringing: the old note keeps playing under the new one for 5 ms
         o = peek(smp, opos{i}, 0, interp="spline", boundmode="ignore");
-        if (xfading && opos{i} > xfstart) {{
+        if (xfading > 0 && opos{i} > xfstart) {{
             fade = min(1, (opos{i} - xfstart) / xf);
             o = o * sqrt(1 - fade) + peek(smp, opos{i} - ll, 0, interp="spline", boundmode="ignore") * sqrt(fade);
         }}
         o = o * oamp{i} * ofade{i};
         opos{i} = opos{i} + inc;
-        if (looping && opos{i} >= lw) {{ opos{i} = opos{i} - ll; }}
+        if (looping > 0 && opos{i} >= lw) {{ opos{i} = opos{i} - ll; }}
         ofade{i} = ofade{i} - ofinc;
     }}
     pos{i} = pos{i} + inc;
-    if (looping && pos{i} >= lw) {{ pos{i} = pos{i} - ll; }}
+    if (looping > 0 && pos{i} >= lw) {{ pos{i} = pos{i} - ll; }}
     if (pos{i} >= len) {{ amp{i} = 0; }}   // one-shot: the note ends with the sample
     amp{i} = amp{i} * (d{i} > 0 ? relk : susk);
 }}
-env{i} = swelling ? min(1, env{i} + swinc) : 1;
+env{i} = swelling > 0 ? min(1, env{i} + swinc) : 1;
 s = (y * amp{i} * env{i} * env{i} + o) * {gain};
 {expr}
 L = L + s * {gl};

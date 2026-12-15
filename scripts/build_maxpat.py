@@ -73,7 +73,8 @@ VIB_BODY = [
     "vibenv = min(1, vibenv + 1 / (0.7 * sr));",
     f"vibamt = sin(vibph * twopi) * vib * 0.3 * max(0, vibenv) * (1 + {VIB_DEPTH_DRIFT} * human * vd);",   # bar vibrato, up to ±0.3 semitone
 ]
-VIB_PICK = f"if (plucked) {{ vibenv = 0; if (human > 0) {{ vibenv = -{VIB_ONSET_S / 0.7:.4f} * (0.5 + 0.5 * noise()); }} }}"   # negative = waiting to start
+# Conditions always compare (go > 0, not bare go): Live 13's Max 9.2.1 skips if-blocks on a bare variable, and the devices go silent.
+VIB_PICK = f"if (plucked > 0) {{ vibenv = 0; if (human > 0) {{ vibenv = -{VIB_ONSET_S / 0.7:.4f} * (0.5 + 0.5 * noise()); }} }}"   # negative = waiting to start
 
 # ── Gen~ engine ─────────────────────────────────────────────────────────────
 # One Karplus-Strong waveguide per string: a delay line whose length follows a
@@ -108,7 +109,7 @@ per = sr / f;
 omega = twopi * f / sr;
 // a damp (d 0→1) blocks the string for 0.4 s, then it's open again to ring along sympathetically
 if (d{i} != lastd{i}) {{ lastd{i} = d{i}; blk{i} = d{i} > 0 ? 0.4 * sr : 0; if (d{i} > 0) {{ live{i} = 0; }} }}
-if (blkall && d{i} > 0) {{ blk{i} = 0.4 * sr; live{i} = 0; }}
+if (blkall > 0 && d{i} > 0) {{ blk{i} = 0.4 * sr; live{i} = 0; }}
 blk{i} = max(0, blk{i} - 1);
 b = min(0.6, {lb440} * pow(f / 440, {lpb}) * tb);
 shg = dbtoa(-{sdb} * pow(f / 440, {sp}) / f); sha = exp(-{sc} * omega);    // shelf gain above the corner, corner pole
@@ -127,7 +128,7 @@ if (wait{i} >= 0) {{
     if (wait{i} < 0) {{ if (human > 0 && live{i} > 0) {{ hold{i} = {rps} * sr; }} else {{ go = 1; }} }}
 }}
 if (hold{i} > 0) {{ hold{i} = hold{i} - 1; if (hold{i} <= 0) {{ go = 1; }} }}
-if (go) {{ burst{i} = per; vel{i} = v{i}; pol{i} = noise() < 0 ? -1 : 1; env{i} = swelling ? 0 : 1; plucked = 1; live{i} = sustain * sr / 2000; }}   // live: picked less than half the 60 dB time ago (about -30 dB)
+if (go > 0) {{ burst{i} = per; vel{i} = v{i}; pol{i} = noise() < 0 ? -1 : 1; env{i} = swelling > 0 ? 0 : 1; plucked = 1; live{i} = sustain * sr / 2000; }}   // live: picked less than half the 60 dB time ago (about -30 dB)
 live{i} = max(0, live{i} - 1);
 x = 0;
 pkr = clamp({pkd} * sr / per, 0.1, 0.5);    // the pick point as a fraction of the sounding string (never past the middle)
@@ -162,7 +163,7 @@ u2 = shg * lp2{i} + (1 - shg) * sh2{i};
 yl = ak * u2 + az2{i}a; az2{i}a = u2 - ak * yl;
 u2 = ak * yl + az2{i}b; az2{i}b = yl - ak * u2;
 dl2{i}.write(clamp(u2 * gl + {p2mix} * exlp2{i}, -4, 4));
-env{i} = swelling ? min(1, env{i} + swinc) : 1;
+env{i} = swelling > 0 ? min(1, env{i} + swinc) : 1;
 sy = y * env{i} * env{i} * xs{i};                     // the string itself: feeds the sympathetic bus (strings couple at the bridge, before the pickup)
 s = (y - yd + y2 - yd2) * {pugain} * env{i} * env{i};      // what the pickup hears (both planes)
 {expr}

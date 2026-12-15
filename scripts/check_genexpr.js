@@ -25,6 +25,10 @@ var bad = 0;
                 var name = a.replace(/^[;{}\s]*/, "").replace(/\s*=$/, "");
                 if (params.indexOf(name) >= 0) { bad++; console.error("GenExpr can't assign to Param: " + name); }
             });
+            // Live 13's Max 9.2.1 skips if-blocks (and && terms) that test a bare variable: write go > 0, not go
+            (b.code.replace(/\/\/.*$/gm, "").match(/\bif\s*\(\s*!?\s*[a-z_]\w*\s*(\)|&&|\|\|)|(&&|\|\|)\s*!?\s*[a-z_]\w*\s*\)|(?:[^<>!=]=|\()\s*[a-z_]\w*\s*\?/gi) || []).forEach(function (m) {
+                bad++; console.error("GenExpr bare-variable condition (silent in Max 9.2.1): " + m.trim());
+            });
             var calls = b.code.replace(/\/\/.*$/gm, "").replace(/^\s*(Param|History|Delay|Data|Buffer)\b.*$/gm, "").match(/(^|[^.\w])([a-z_]\w*)\s*\(/gi) || [];
             calls.forEach(function (c) {
                 var name = c.replace(/^[^\w]*/, "").replace(/\s*\($/, "");
