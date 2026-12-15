@@ -34,6 +34,17 @@ single-string tests.
   Add a darker, slightly early thumb on the low strings, small velocity and timing jitter, and a
   brief damp when a ringing string is picked again.
 
+- [ ] **Continuous pedals and levers.** Pedals and knee levers are on/off (`pedal()` in
+  `m4l/steel_brain.js`); the engine only passes through in-between pitches during a 50 ms glide.
+  Let an expression pedal or MIDI CC set each pedal's travel (0-1). That gives the half A pedal
+  (B to C, the augmented chord: E, E+, E6), slow "crying" bends, and the second stop of the
+  string 2/9 lever (string 2 down to C#).
+- [ ] **Block speed.** The damper (`d{i}`/`blk{i}` in the `STRING` template, `scripts/build_maxpat.py`)
+  falls 60 dB in 150 ms at 300 Hz, up to 375 ms on low strings, fitted to Wavelore palm-damp samples.
+  Pick and hand blocks may be faster. Measure how fast Greg Cutshaw's blocked notes fall in his
+  single-note blocking tabs (t028, t090) and refit if his are quicker. This one matters live:
+  every key-up uses this damper.
+
 ## String physics (costlier, do last)
 - [ ] **Two polarizations per string.** Slow shimmer and two-stage decay on sustained notes.
   Doubles the delay lines and the CPU.

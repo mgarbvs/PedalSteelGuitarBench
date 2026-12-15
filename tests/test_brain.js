@@ -34,12 +34,12 @@ assert.strictEqual(B.S.auto, 1 | 2, "A+B pedals");
 assert.strictEqual(plucks().length, 0, "legato bend, no re-pick");
 [61, 64, 69].forEach(function (n) { assert(sounding(n), "A major note " + n); });
 
-// 2b. The same change 5 s later (past 1/3 of the 12 s Sustain): the faded strings are re-picked as they bend.
+// 2b. The same change 9 s later (past 1/3 of the 15 s Sustain): the faded strings are re-picked as they bend.
 fresh();
 var clock = 0;
 B.S.now = function () { return clock; };
 play([59, 64, 68]);
-clock = 5000;
+clock = 9000;
 out = [];
 B.noteoff(59); B.noteoff(68);
 play([61, 69]);

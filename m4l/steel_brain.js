@@ -82,7 +82,7 @@ function reset() {
     S = {
         mode: 0, bar: 0, barDial: 0, bendFrets: 0,
         auto: 0, manual: 0, keyPedals: 0, used: 0, // used: latched pedals the current chord needs
-        slide: 180, ringMs: 12000, blocks: 0, strum: 12, bendIn: 0.4, vibKnob: 0.9, modwheel: 0, sustain: false,
+        slide: 180, ringMs: 15000, blocks: 0, strum: 12, bendIn: 0.4, vibKnob: 0.3, modwheel: 0, sustain: false,
         keys: {},        // held key → folded note (chords mode) / string (strings mode)
         pending: [],     // [{n, v, tap, ch}] notes waiting for the chord window
         sweet: false, human: false, scoop: false,

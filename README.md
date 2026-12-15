@@ -100,14 +100,16 @@ behaves like strings that can be re-tuned while they ring.
   resonant low-pass (`PICKUP_RES_HZ`) adds the bite of a real pickup. The sympathetic bus still taps the strings
   before the pickup, so the strings still couple at the bridge.
 - **Long sustain, fast damping.** A per-pass gain makes each string ring down 60 dB over the Sustain time
-  (up to 30 s, steel strings barely die); a released string decays in 150 ms and darkens, like a palm block.
-- **Amp and speaker voicing.** After the pickup, a steel amp's mid-scooped tone stack and a speaker that rolls off above
-  ~5 kHz (three biquads, `AMP_EQ`), fitted to recorded steel with the phrase test: the DI strings were 7-10 dB hot at 0.8-1.6 kHz.
+  (15 s by default, up to 30 s: the notes Greg Cutshaw lets ring out at the end of his tabs decay at that rate, band by band);
+  a released string decays in 150 ms, evenly across the spectrum, as his blocks do.
+- **Amp and speaker voicing.** After the pickup, a steel amp's deep mid scoop (-18 dB at 660 Hz) and a bright presence peak
+  (+24 dB at 3.7 kHz), four biquads (`AMP_EQ`) fitted to Greg Cutshaw's recordings of his own tabs (`scripts/tab.sh`): within
+  1.7 dB rms from 140 Hz to 11 kHz. The strings keep the loss fitted to dry Wavelore notes, which his ring-outs match.
 - **String stiffness.** Two allpass filters in each string's loop sharpen the upper partials the way a stiff steel string does
   (B measured on the real notes: the thick plain G# string 6 rings its 8th partial about 11 cents sharp), with the fundamental kept in tune.
 - **Slight detune.** Each string is ±0.5–1.5 cents off, so chords shimmer instead of beating perfectly
   in unison like a synth.
-- **Bar vibrato.** A 3.9 Hz (the median of real steel players), up to ±0.3 semitone vibrato that restarts at zero on each pick and fades in over
+- **Bar vibrato.** A 3.9 Hz (the median of real steel players), up to ±0.3 semitone vibrato (default Vib 30: Greg Cutshaw's depth) that restarts at zero on each pick and fades in over
   0.7 s, like a player who picks, then starts shaking the bar. It moves the pitch of every string together,
   because it's one bar.
 - **Human vibrato.** With Human on, the vibrato's rate (±10 %) and depth (±20 %) wander slowly (lowpassed random targets), and it
@@ -208,5 +210,7 @@ Uses `../MaxForLiveTools/build_amxd.py` and `../NAMMaxInstrument_CombinedOnly/sc
 | `scripts/tab_align.py` | Finds each tab column in his recording of the tab (DP over onset candidates), confirms the expected pitches (pass: 85 % of columns), and measures pick strength, blocks, bend and slide times into ops for `render_tab.js` |
 | `scripts/render_tab.js` | Plays those ops exactly: the brain in Strings mode (pluck, pedal, bar, with measured move times) and the engine, sample-accurate, to a stereo WAV |
 | `scripts/tab_score.py` | Note-level real-vs-engine comparison of a tab render: attack spectrum, decay of held notes, chord ring, bend duration, tail after a palm block |
+| `scripts/tab_pedal.py` | His volume-pedal swells into held notes, measured against a first render, as ops for a second one |
+| `scripts/greg_card.py` | The scorecard against his recordings: spectrum, level before picks, mute depth, decay of held notes and of ring-outs, vibrato, wobble |
 | `scripts/tab.sh` | Renders the verified tabs on mbox and scores them (`scripts/phrase_score.py` plus `tab_score.py`; `AB=dir` fetches WAV pairs; the tabs and audio stay on mbox, not in the repo) |
 | `TODO.md` | Realism ideas, ordered by audible payoff |

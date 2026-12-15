@@ -51,7 +51,7 @@ R = R + s * {gr};
 
 def gen_code():
     decl = [
-        "Param vib(0.9);", "Param sustain(30000);", "Param tone(100);", "Param swell(0);",
+        "Param vib(0.3);", "Param sustain(30000);", "Param tone(100);", "Param swell(0);",
         "Param blockall(0);",   # the brain's palm block; voices already fade on release
         "Param inhz(220);",     # fzero~'s pitch of the input
         "Param dry(0);",

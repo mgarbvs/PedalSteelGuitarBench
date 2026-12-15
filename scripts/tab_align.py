@@ -36,6 +36,11 @@ class Feat:
             a = a + w * s.X[b - 1:b + 2].max(0)
         return 20 * np.log10(a + 1e-5)
     def h(s, m): return s.H[min(max(m, MIDI0), MIDI1 - 1) - MIDI0]
+    def lev(s):                                                           # broadband level, dB, 5 ms frames
+        if not hasattr(s, 'L'):
+            n = len(s.y) // 240; s.L = 10 * np.log10((s.y[:n * 240].reshape(n, 240) ** 2).mean(1) + 1e-10)
+            s.L = np.convolve(s.L, np.ones(3) / 3, mode='same'); s.lfloor = np.percentile(s.L, 5)
+        return s.L
 
 def rise_levels(F, m, c):
     """pitch m: mean salience just after frame(s) c minus just before, and the level after"""
@@ -106,7 +111,16 @@ LET = {'A': [(4, 2), (9, 2)], 'B': [(2, 1), (5, 1)], 'C': [(3, 2), (4, 2)], 'F':
 PED = {'A': 'A', 'B': 'B', 'C': 'C', 'F': 'LKL', 'E': 'LKR', 'D': 'RKR'}
 LEAD = 0.08       # s: pedals and the bar are set this long before a pick that needs them
 PEDAL_MS = 60     # a pedal or lever move that the tab doesn't time (tune: the brain's default is 50)
-BLOCK_DB = 9      # a ringing string that falls this far within ~100 ms of another pick was blocked
+BLOCK_DB = 6      # a ringing string that falls this far from 300-150 ms before another pick to just after it was blocked
+GONE_DB = 12      # ... or that is already this far below its free ring (RING_DB_S) was damped earlier, during a rest or a move
+RING_DB_S = 3     # free decay of a ringing string, dB/s (the engine's is about this at default Sustain)
+REPICK_DB = 8     # the whole sound rises this far within 30 ms between two tab picks, and strings already ringing rise with it: he
+                  # picked the ringing chord again where the tab writes it once
+MOVE_MUTE_DB = 3  # a ringing string's pitch falls this far before a bar/pedal move it doesn't audibly slide through: muted first
+MUTE_DB = 7       # the whole sound falls this far within 60 ms between two picks (no free decay does): the player muted what was ringing,
+                  # strings he is about to re-pick too. Pitch salience can't see it when the notes share partials.
+FULL_DB = 30      # ... this deep is a full block; shallower is a touch (the damper on just long enough to take that many dB off), after
+                  # which the strings ring on quietly, as his do
 STRUM_MS = 3      # per-string spacing inside a column, low string first
 
 def onset_time(F, frame):
@@ -136,12 +150,18 @@ def track_move(F, a, b, m0, m1):
     pw = P.sum(0); c = (st[:, None] * P).sum(0) / (pw + 1e-12); ok = pw > 0.05 * pw.max()
     p = (c - m0) / (m1 - m0)
     p = np.array([np.median(p[max(0, i - 2):i + 3]) for i in range(len(p))])
-    if not (ok.sum() > 6 and np.median(p[ok][:max(3, len(p) // 6)]) < 0.3 and np.median(p[ok][-max(3, len(p) // 6):]) > 0.7): return None
+    if not (ok.sum() > 6 and np.median(p[ok][:4]) < 0.3 and np.median(p[ok][-max(3, len(p) // 6):]) > 0.7): return None   # [:4]: a move right after the pick
     up = lambda x: next((i for i in range(len(p)) if ok[i] and p[i] > x), None)
     i10, i90 = up(0.1), up(0.9)
     if i10 is None or i90 is None or i90 < i10: return None
     d = (i90 - i10) * 240 / SR / 0.8
     return a + (i10 - 0.1 * (i90 - i10) / 0.8) * 240 / SR, d
+
+def pick_db(F, t, n, repick=False):
+    """the power a pick added to the whole sound (peak in the 50 ms after it less what was ringing just before), per note, dB:
+    the pitch salience mixes in other strings' partials and misjudged picks by 10 dB"""
+    L, k = F.lev(), int(round(t * 200)); post = 10 ** (L[k + 1:k + 11].max() / 10); pre = 10 ** (L[max(0, k - 6):max(1, k - 1)].mean() / 10)
+    return float(10 * np.log10((post if repick else max(post - pre, 0.1 * post)) / n))   # a re-picked string replaces its own ring
 
 def make_ops(F, ev, frames):
     """tab events + their aligned frames -> timed commands for scripts/render_tab.js"""
@@ -156,9 +176,9 @@ def make_ops(F, ev, frames):
         a, b = ev[lo], ev[hi]; x = ev[i].get('pos', a['pos'])
         return tp[lo] + (tp[hi] - tp[lo]) * ((x - a['pos']) / ((b['pos'] - a['pos']) or 1))
     measured = []
-    levs, ringing = [], {}                         # ringing: string -> frame it was picked at
+    levs, ringing, ringlev, last_t = [], {}, {}, None   # ringing: string -> frame it was picked at; ringlev: its level just after
     for i in picks:
-        if i in tp: levs += [float(F.h(n['midi'])[frames[picks.index(i)] + 5:frames[picks.index(i)] + 26].mean()) for n in ev[i]['notes']]
+        if i in tp: levs.append(pick_db(F, tp[i], len(ev[i]['notes'])))
     ref = float(np.median(levs)) if levs else 0.0
     for i, e in enumerate(ev):
         t = when(i)
@@ -176,34 +196,81 @@ def make_ops(F, ev, frames):
                 else: pin.pop(n['s'], None)
                 if n['s'] in pin: ops.append(dict(t=round(t - 0.002, 4), op='pin', s=n['s'], fret=n['fret']))
                 else: ops.append(dict(t=round(t - 0.002, 4), op='unpin', s=n['s']))
-            blocked, alive = [], [s for s, g in ringing.items() if s not in mine and fr - g < 300]
+            if last_t is not None and frames[picks.index(i)] is not None:     # mutes between the last pick and this one
+                L = F.lev(); j, end = int((last_t + 0.06) * 200), int((t - 0.01) * 200)
+                while j < end - 12:
+                    if L[j] - L[j + 12] < MUTE_DB or L[j] - F.lfloor < 12: j += 1; continue
+                    pl = L[j + 12:min(end, j + 24)]; D = float(L[max(0, j - 2):j + 1].mean() - (pl.mean() if len(pl) else L[j + 8]))
+                    for s in list(ringing):
+                        f0 = librosa.midi_to_hz(pitch_now(s, old[0], old[2], old[1]) + F.tune)
+                        if D >= FULL_DB: ops.append(dict(t=round(j / 200, 4), op='block', s=s)); ringing.pop(s)
+                        else:   # the engine's damper takes 60 dB in 150 ms at 300 Hz, longer on low strings (build_maxpat.py)
+                            ops.append(dict(t=round(j / 200, 4), op='block', s=s, ms=round(D * 150 * min(2.5, (300 / f0) ** 1.5) / 60, 1))); ringlev[s] -= D
+                    j += 24
+                k, kend = int((last_t + 0.08) * 200), int((t - 0.08) * 200)       # picks the tab doesn't write
+                while k < kend:
+                    if L[k + 6] - L[k] < REPICK_DB or L[k + 6] - F.lfloor < 20: k += 1; continue
+                    fk = (k + 6) // 2; tt = (k + 2) / 200
+                    up = [s for s in ringing if (lambda h: h[fk + 1:fk + 6].mean() - h[max(0, fk - 6):fk - 1].mean())(F.h(pitch_now(s, old[0], old[2], old[1]))) >= 4]
+                    for j2, s in enumerate(sorted(up, key=lambda s: -s)):
+                        ops.append(dict(t=round(tt + j2 * STRUM_MS / 1000, 4), op='pluck', s=s, vel=round(float(np.clip(0.7 * 10 ** ((pick_db(F, tt, len(up), True) - ref) / 20), 0.1, 1.0)), 3)))
+                        ringing[s] = int(tt * 100)
+                    k += 30
+            last_t = t
+            blocked, alive = [], [s for s in ringing if s not in mine]
             exp = set(n['midi'] for n in e['notes'])
             for s in alive:                        # a string that was ringing and is gone a moment after this pick was blocked
                 m0, m1 = pitch_now(s, old[0], old[2], old[1]), pitch_now(s, bar, pin, P)
                 if any(m0 + d in exp or m0 - d in exp for d in (0, 12, 19)): continue
-                pre = F.h(m0)[max(0, fr - 12):fr - 3].mean(); post = min(F.h(m)[fr + 8:fr + 16].mean() for m in {m0, m1})
-                if pre - F.floor > 15 and pre - post > BLOCK_DB: blocked.append(s)
+                pre = F.h(m0)[max(0, fr - 30):max(1, fr - 15)].mean(); post = min(F.h(m)[fr + 8:fr + 16].mean() for m in {m0, m1})
+                free = ringlev[s] - RING_DB_S * (fr - ringing[s]) / 100.0
+                if (pre - F.floor > 12 and pre - post > BLOCK_DB) or free - max(pre, post) > GONE_DB: blocked.append(s)
             # blocked strings go quiet before the bar/pedals move for this pick, or they would audibly slide first
             tb = t - (LEAD + 0.005 if (old[0], old[1]) != (bar, P) else 0.005)
+            if (old[0], old[1]) != (bar, P):   # the bar/pedals move for this pick: a ringing string that would slide where his recording
+                for s in list(ringing):         # shows no slide was muted first (block, release, pick), the re-picked ones too
+                    m0, m1 = pitch_now(s, old[0], old[2], old[1]), pitch_now(s, bar, pin, P)
+                    if s not in blocked and m0 != m1 and track_move(F, t - LEAD - 0.03, t - 0.003, m0, m1) is None \
+                            and not any(t - LEAD - 0.05 < m[1] < t + 0.15 for m in measured) \
+                            and (lambda h0, h1: h0[fr - 25:fr - 15].mean() - max(h0[fr - 4:fr - 1].mean(), h1[fr - 4:fr - 1].mean()) >= MOVE_MUTE_DB)(F.h(m0), F.h(m1)):
+                        # and the string is gone from both pitches just before the pick: he muted it, then moved (else it slid, ringing)
+                        ops.append(dict(t=round(tb, 4), op='block', s=s)); ringing.pop(s)
             if len(blocked) >= 3 and len(blocked) >= 0.7 * len(alive): ops.append(dict(t=round(tb, 4), op='blockall')); ringing = {}
             else:
                 for s in blocked: ops.append(dict(t=round(tb, 4), op='block', s=s)); ringing.pop(s)
-            for n in e['notes']: ringing[n['s']] = fr
+            was = set(ringing)
+            for n in e['notes']: ringing[n['s']] = fr; ringlev[n['s']] = float(F.h(n['midi'])[fr + 5:fr + 26].mean())
             order = sorted(e['notes'], key=lambda n: -n['s'])
             for j, n in enumerate(order):
-                lev = float(F.h(n['midi'])[fr + 5:fr + 26].mean())
+                lev = pick_db(F, t, len(e['notes']), n['s'] in was)
                 ops.append(dict(t=round(t + j * STRUM_MS / 1000, 4), op='pluck', s=n['s'], vel=round(float(np.clip(0.7 * 10 ** ((lev - ref) / 20), 0.1, 1.0)), 3)))
         elif e['op'] == 'move':
             nxt = min([tp[j] for j in known if j > i], default=t + 1.5); prv = max([tp[j] for j in known if j < i], default=t - 1.0)
-            r = track_move(F, prv + 0.06, nxt, e['m0'], e['m1']) if e['m0'] != e['m1'] else None
-            if r: t, ms = r[0], float(np.clip(r[1] * 1000, 20, 600)); measured.append((i, round(r[0], 3), round(ms), round(prv + 0.06, 3), round(nxt, 3), e['m0'], e['m1']))
+            # he pushes a pedal within ~30 ms of the pick, and lets one go while the next pick (on a string it doesn't change) sounds
+            jn = min([j for j in known if j > i], default=None); nn = min([tp[j] for j in known if jn is not None and j > jn], default=nxt + 1.0)
+            free = jn is not None and all(pitch_now(n['s'], bar, pin, P) == pitch_now(n['s'], e.get('bar', bar), pin, set(e['P'])) for n in ev[jn]['notes'])
+            end = min(nxt + 0.15, nn - 0.01) if free else nxt
+            r = track_move(F, prv + 0.02, end, e['m0'], e['m1']) if e['m0'] != e['m1'] else None
+            if r: t, ms = r[0], float(np.clip(r[1] * 1000, 20, 600)); measured.append((i, round(r[0], 3), round(ms), round(prv + 0.02, 3), round(end, 3), e['m0'], e['m1']))
             else: ms = PEDAL_MS if 'bar' not in e else 150
-            for p in e.get('on', []):  ops.append(dict(t=round(t, 4), op='pedal', name=PED[p], on=1, ms=round(ms)))
-            for p in e.get('off', []): ops.append(dict(t=round(t, 4), op='pedal', name=PED[p], on=0, ms=round(ms)))
+            seen = {'m': 1} if r else {}                 # m: the move was found in the recording
+            for p in e.get('on', []):  ops.append(dict(t=round(t, 4), op='pedal', name=PED[p], on=1, ms=round(ms), **seen))
+            for p in e.get('off', []): ops.append(dict(t=round(t, 4), op='pedal', name=PED[p], on=0, ms=round(ms), **seen))
             if 'bar' in e: ops.append(dict(t=round(t, 4), op='bar', f=e['bar'], ms=round(ms))); bar = e['bar']
             P = set(e['P'])
     ops.sort(key=lambda o: o['t'])
-    return ops, measured
+    # a pedal/lever move the recording doesn't show, undone by the next such move of the same pedal before any pick: the tab's x put
+    # both in a gap too short to play (a 70 ms off-on warble he never plays); the next pick still sets the pedals it needs
+    drop = set()
+    for a, o in enumerate(ops):
+        if o['op'] != 'pedal' or 'm' in o or a in drop: continue
+        for b in range(a + 1, len(ops)):
+            q = ops[b]
+            if q['op'] == 'pluck': break
+            if q['op'] == 'pedal' and q['name'] == o['name']:
+                if q['on'] != o['on'] and 'm' not in q: drop |= {a, b}
+                break
+    return [o for k, o in enumerate(ops) if k not in drop], measured
 
 def main():
     P = json.load(open(sys.argv[1])); wd = sys.argv[2]; out = {}

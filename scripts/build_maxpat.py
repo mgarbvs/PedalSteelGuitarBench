@@ -25,6 +25,8 @@ PICK_GAIN = 0.32         # pick level: keeps overall levels where they were with
 LOSS_FREF, LOSS_P0 = 421.4, 0.793      # flat loss: Sustain's 60 dB time holds at FREF Hz, lower notes ring longer
 LOSS_B440, LOSS_PB = 0.01605, -2.259   # one-pole loop filter coefficient at 440 Hz, scaled by (f/440)^PB
 SHELF_DB440, SHELF_P = 26.0, 0.049     # shelf: extra dB/s above CORNER x f0 (none at the fundamental), scaled by (f/440)^P
+# With Sustain 15 s these match the notes Greg Cutshaw lets ring out at the end of his tabs, band by band (scripts/greg_card.py
+# ring-out: 0.1-4 kHz within ~1.5 dB/s). His held notes inside a phrase decay slower: don't fit the string to those.
 SHELF_CORNER = 10.0
 # Second polarization: a parallel waveguide per string, detuned by a fraction of a cent, so partials beat
 # slowly like real strings (dry Wavelore notes: 2-4 dB envelope wobble on partials 3-12, ~0.3-0.9 c apart).
@@ -53,7 +55,10 @@ RIDE_MAX_DB = 8                        # make-up gain cap as the notes die
 RIDE_RELEASE_S = 1.5                   # the player backs off at once on a pick (before it sounds), pushes forward slowly
 # Amp and speaker voicing (after the pickup): the DI-fitted strings through a steel amp's mid-scooped tone stack and a speaker
 # that rolls off the top, fitted to real recorded steel with scripts/phrase.sh (1/3-octave spectrum, engine - real). (kind, Hz, Q, dB)
-AMP_EQ = [("peak", 280, 1.4, 6), ("peak", 1000, 1.0, -11), ("lp", 5000, 0.707, 0)]
+# Refit 2026-12-14 to Greg Cutshaw's recordings of his own tabs (scripts/tab.sh, 15 well-aligned tabs, 140 Hz-11 kHz within 1.7 dB rms):
+# far brighter than the Cambridge stems the first fit used, and the user's ears agreed. AMP_GAIN_DB keeps the level where it was.
+AMP_EQ = [("peak", 208, 0.68, 8.2), ("peak", 658, 0.63, -17.5), ("peak", 3677, 0.84, 24.3), ("lp", 11519, 2.0, 0)]
+AMP_GAIN_DB = 0.3
 DEVICE_W = 740
 
 # Bar vibrato: 3.9 Hz sine, up to +-0.3 semitone, restarts at zero on each pick and fades in over 0.7 s (median of 152 real
@@ -106,14 +111,13 @@ if (d{i} != lastd{i}) {{ lastd{i} = d{i}; blk{i} = d{i} > 0 ? 0.4 * sr : 0; if (
 if (blkall && d{i} > 0) {{ blk{i} = 0.4 * sr; live{i} = 0; }}
 blk{i} = max(0, blk{i} - 1);
 b = min(0.6, {lb440} * pow(f / 440, {lpb}) * tb);
-bb = blk{i} > 0 ? bd : b;
 shg = dbtoa(-{sdb} * pow(f / 440, {sp}) / f); sha = exp(-{sc} * omega);    // shelf gain above the corner, corner pole
 dr = 1 - sha * cos(omega); di = sha * sin(omega); dd = dr * dr + di * di;
 hr = shg + (1 - shg) * (1 - sha) * dr / dd; hi = -(1 - shg) * (1 - sha) * di / dd;   // shelf response at f, for tuning
 ib = {bk} * sr * sr * sr * pow(f, {be});                     // stiffness allpass coefficient for this pitch
 tk = pow(1 + ({q0} + {q1} * f / sr) * ib, 1 / 3);
 ak = (1 - tk) / (1 + tk);
-look = clamp(per - atan2(bb * sin(omega), 1 - bb * cos(omega)) / omega + atan2(hi, hr) / omega
+look = clamp(per - atan2(b * sin(omega), 1 - b * cos(omega)) / omega + atan2(hi, hr) / omega
     - 2 * (atan2(sin(omega), ak + cos(omega)) + atan2(-ak * sin(omega), 1 + ak * cos(omega))) / omega, 2, 8190);
 if (k{i} != lastk{i}) {{ lastk{i} = k{i}; wait{i} = w{i} * sr / 1000; }}
 go = 0;
@@ -143,7 +147,7 @@ yd = dl{i}.read(look + 1 + {pud} * sr, interp="cubic");
 look2 = min(8190, look * {p2r});                          // second polarization, a fraction of a cent away
 y2 = dl2{i}.read(look2 + 1, interp="cubic");
 yd2 = dl2{i}.read(look2 + 1 + {pud} * sr, interp="cubic");
-lp{i} = (1 - bb) * y + bb * lp{i};
+lp{i} = (1 - b) * y + b * lp{i};
 sh{i} = (1 - sha) * lp{i} + sha * sh{i};
 u = shg * lp{i} + (1 - shg) * sh{i};
 yl = ak * u + az{i}a; az{i}a = u - ak * yl;              // stiffness: the allpass pair sharpens the upper partials
@@ -152,7 +156,7 @@ u = ak * yl + az{i}b; az{i}b = yl - ak * u;
 gl = exp(-6.9078 * per / (blk{i} > 0 ? 150 * min(2.5, pow(300 / f, 1.5)) * sr / 1000 : sustain * sr / 1000 * pow({fref} / f, {p0})));
 if (hold{i} > 0) {{ gl = gl * exp({rpk} / f); }}      // {rpk} = REPICK_DB over REPICK_S, per pass of the loop
 dl{i}.write(clamp((u + (blk{i} > 0 ? 0 : coup{i} * 0.008)) * gl + x, -4, 4));
-lp2{i} = (1 - bb) * y2 + bb * lp2{i};
+lp2{i} = (1 - b) * y2 + b * lp2{i};
 sh2{i} = (1 - sha) * lp2{i} + sha * sh2{i};
 u2 = shg * lp2{i} + (1 - shg) * sh2{i};
 yl = ak * u2 + az2{i}a; az2{i}a = u2 - ak * yl;
@@ -203,7 +207,7 @@ SPRING_AP_G = 0.6                          # allpass coefficient (dispersion amo
 def gen_code():
     import math
     decl = [
-        "Param vib(0.9);", "Param sustain(12000);", "Param tone(60);", "Param swell(0);",
+        "Param vib(0.3);", "Param sustain(15000);", "Param tone(60);", "Param swell(0);",
         "Param blockall(0);", "History lastba(0);", "History vibph(0);", "History vibenv(0);",
     ] + VIB_DECL
     for i, o in enumerate(OPEN):
@@ -227,12 +231,11 @@ def gen_code():
 
     body = [
         "sr = samplerate;",
-        "n = 0; f = 0; per = 0; omega = 0; bb = 0; look = 0; x = 0; y = 0; yd = 0; s = 0; sy = 0; plucked = 0; L = 0; R = 0; pkr = 0; pkn = 0; pkx = 0; pkr2 = 0; pkn2 = 0; pkx2 = 0;"
+        "n = 0; f = 0; per = 0; omega = 0; look = 0; x = 0; y = 0; yd = 0; s = 0; sy = 0; plucked = 0; L = 0; R = 0; pkr = 0; pkn = 0; pkx = 0; pkr2 = 0; pkn2 = 0; pkx2 = 0;"
         " symacc = 0; othersum = 0; look2 = 0; y2 = 0; yd2 = 0; gl = 0; tb = 0; b = 0; shg = 0; sha = 0; dr = 0; di = 0; dd = 0; hr = 0; hi = 0; u = 0; go = 0; ib = 0; tk = 0; ak = 0; yl = 0; u2 = 0;",
         "blkall = blockall != lastba; lastba = blockall;",   # palm block: the brain bumps it when the last key lifts
     ] + VIB_BODY + [
         "tb = exp2((60 - tone) / 15);",                         # loop filter scale: Tone 60 = the fit, higher = brighter
-        "bd = 1 - (0.3 + 0.0065 * tone) * 0.6;",               # damped strings go dark too
         "pickc = 0.15 + 0.008 * tone;",
         "swelling = swell > 1;",
         "swinc = 1 / max(1, swell * sr / 1000);",
@@ -276,6 +279,7 @@ def gen_code():
             X, h = ch.upper(), f"aq{j}{ch}"
             body += [f"aqy = (aqb0 * {X} + aqb1 * {h}x1 + aqb2 * {h}x2 - aqa1 * {h}y1 - aqa2 * {h}y2) / aqa0;",
                      f"{h}x2 = {h}x1; {h}x1 = {X}; {h}y2 = {h}y1; {h}y1 = aqy; {X} = {X} + amp * (aqy - {X});"]   # amp 0: DI (tests)
+    body += [f"{ch.upper()} = {ch.upper()} * (1 + amp * {round(10 ** (AMP_GAIN_DB / 20) - 1, 4)});" for ch in "lr"]
     body += out_body
     return "\n".join(decl) + "\n" + "\n".join(body) + "\n"
 
@@ -435,7 +439,7 @@ def param_banks(banks):
 SOUND = [
     ("swell", "Swell", "Swell", 0, 2000, 0, 2, "swell",
      "Volume-pedal swell on every note: 0 = normal pick attack, higher = notes fade in.", 2.0),
-    ("sustain", "Sustain", "Sustain", 2000, 30000, 12000, 2, "sustain",
+    ("sustain", "Sustain", "Sustain", 2000, 30000, 15000, 2, "sustain",   # 15 s: Greg Cutshaw's ring-outs (scripts/greg_card.py)
      "How long a held string rings.", 1.0),
     ("tone", "Tone", "Tone", 0, 100, 60, 5, "tone",
      "Dark and mellow to bright and glassy.", 1.0),
@@ -595,7 +599,7 @@ def build(code=None, sound=None, width=DEVICE_W, engine_text="gen~", extra=None,
         ("bendin", "Bend In", "BendIn", 0, 100, 40, 5, "bendin",
          "How often chords are picked unpedaled and then bent up into place — the classic "
          "pedal steel cry. Higher also makes the player reach for pedals more.", 1.0),
-        ("vibrato", "Vibrato", "Vib", 0, 100, 90, 5, "vibrato",
+        ("vibrato", "Vibrato", "Vib", 0, 100, 30, 5, "vibrato",   # 30: Greg Cutshaw's depth (4.5 c rms on held notes)
          "Bar vibrato that fades in on held notes. The mod wheel adds more.", 1.0),
     ]
     for i, (bid, ln, sn, lo, hi, init, us, msg, info, ex) in enumerate(play):

@@ -1,6 +1,7 @@
 // render_tab.js <maxpat> <steel_brain.js> <ops.json> <out.wav> — plays a tab performance (scripts/tab_align.py: timed picks, pedal and bar moves, blocks) exactly:
 // the brain in Strings mode (B.pluck, B.pedal, B.bar) with the device's default knobs, and the gen~ engine, sample-accurate, to a stereo float WAV.
-// ops: [{t, op: pluck (s 0-based, vel) | pedal (name, on, ms) | bar (f, ms) | pin (s, fret) | unpin (s) | block (s) | blockall}], dur.
+// ops: [{t, op: pluck (s 0-based, vel) | pedal (name, on, ms) | bar (f, ms) | pin (s, fret) | unpin (s) | block (s) | blockall | vol (db)}], dur.
+// vol moves the volume pedal (scripts/tab_pedal.py: his swells into held notes).
 // ms is how long the move takes: it replaces the brain's glide time in what the brain sends to the engine (the first moves, before any
 // pick, are instant). pin holds one string at a fret while the bar moves (an open string, a slant) until it is unpinned.
 // REVERB=n, VIB=n override those two knobs (the default is the device's); SET=name=v,name=v sets engine Params after the defaults (SET=amp=0,tone=100).
@@ -62,8 +63,11 @@ function apply(o) {
     else if (o.op === "pin") pinned[o.s] = o.fret;
     else if (o.op === "unpin") delete pinned[o.s];
     else if (o.op === "block") e.set("d" + o.s, 1);
+    else if (o.op === "unblock") e.set("d" + o.s, 0);   // a touch: the damper comes off after block.ms
     else if (o.op === "blockall") e.set("blockall", ++blocks);
+    else if (o.op === "vol") e.set("volpedal", Math.pow(10, o.db / 20));
 }
+tab.ops.filter(function (o) { return o.op === "block" && o.ms; }).forEach(function (o) { tab.ops.push({t: o.t + o.ms / 1000, op: "unblock", s: o.s}); });
 var ev = tab.ops.map(function (o) { return [Math.round(o.t * G.SR), o]; });
 ev.sort(function (a, b) { return a[0] - b[0]; });
 for (;;) {
